@@ -11,15 +11,18 @@ const profile=new URL('profile/',base),secret=new URL('password.txt',base);let o
 export const isolatedPreview=process.env.CELESTIAL_ISOLATED_PREVIEW==='1';
 export const skyPort=isolatedPreview?8295:8095;
 export const ownsSky=()=>Boolean(owned?.pid&&owned.exitCode===null&&owned.signalCode===null);
-export async function startIsolatedSky(){
-  if(ownsSky())return {started:true,owned:true};
-  const occupied=await new Promise((resolve,reject)=>{
-    const socket=createConnection({host:'127.0.0.1',port:skyPort});
+export function nativePortOccupied(port){
+  return new Promise((resolve,reject)=>{
+    const socket=createConnection({host:'127.0.0.1',port});
     const finish=value=>{socket.destroy();resolve(value);};
     socket.once('connect',()=>finish(true));
     socket.once('error',error=>{socket.destroy();if(error.code==='ECONNREFUSED')resolve(false);else reject(error);});
     socket.setTimeout(700,()=>finish(true));
   });
+}
+export async function startIsolatedSky(){
+  if(ownsSky())return {started:true,owned:true};
+  const occupied=await nativePortOccupied(skyPort);
   if(occupied&&!ownsSky())throw Error(`The isolated Stellarium port ${skyPort} is occupied.`);
   return launchStellarium();
 }

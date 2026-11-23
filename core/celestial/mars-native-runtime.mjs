@@ -1,9 +1,8 @@
 import {spawn} from 'node:child_process';
-import {createConnection} from 'node:net';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {credential,runtimePath,isolatedPreview,skyPort} from './runtime.mjs';
+import {credential,runtimePath,isolatedPreview,skyPort,nativePortOccupied} from './runtime.mjs';
 import {createFrameCapture} from './frames.mjs';
 import {nativeMarsCatalog,MARS_SPACECRAFT} from './mars-native.mjs';
 import {validateViewportSize} from './presentation.mjs';
@@ -232,7 +231,7 @@ async function launchNativeMission(route,size,signal){
  try{
   // Refuse any existing listener, including a retained developer proof. Never
   // adopt or terminate a renderer this session did not launch.
-  const occupied=await new Promise((resolve,reject)=>{const socket=createConnection({host:'127.0.0.1',port:marsPort}),finish=value=>{socket.destroy();resolve(value);};socket.once('connect',()=>finish(true));socket.once('error',e=>{socket.destroy();if(e.code==='ECONNREFUSED')resolve(false);else reject(e);});socket.setTimeout(700,()=>finish(true));});
+  const occupied=await nativePortOccupied(marsPort);
   if(occupied)throw Error('The native mission port is occupied. Close the separate native proof window and try again.');
   signal.throwIfAborted();await mkdir(new URL('data/',profile),{recursive:true});await mkdir(new URL('frames/',profile),{recursive:true});await writeFile(new URL('data/ssystem_minor.ini',profile),catalog.text);
   let config=await readFile(new URL('profile/config.ini',base),'utf8');const block=/\[plugins_load_at_startup\][\s\S]*?(?=\n\[)/;
