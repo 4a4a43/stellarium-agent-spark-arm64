@@ -1,0 +1,12 @@
+.local/
+.env*
+node_modules/
+__pycache__/
+*.bundle
+*.log
+*.gguf
+*.safetensors
+*.exe
+*.dll
+*.bin
+*.fits
