@@ -4,10 +4,10 @@ This is the browser canvas from the `celestial-browser-polish` working tree, not
 
 ## First launch on Spark (Linux arm64)
 
-Use an already provisioned native Node >=22.12 and a modern browser. No npm install, build, downloads, credentials or model are needed to start the shell. From the directory containing the bundle:
+Use an already provisioned native Node >=22.12 and a modern browser. No npm install, build, downloads, credentials or model are needed to start the shell. From a directory where you want a fresh checkout:
 
 ```sh
-git clone celestial-test-spark-arm64.bundle celestial-test-spark-arm64
+git clone https://github.com/4a4a43/celestial-test-spark-arm64.git
 cd celestial-test-spark-arm64
 uname -m                       # expect aarch64
 node -p '[process.version, process.platform, process.arch]'  # linux, arm64
@@ -24,7 +24,7 @@ Open `http://127.0.0.1:3200/celestial-app`; `/` opens Discovery Engine. Stop wit
 |---|---|
 | 1 Reveal the Universe Around Us | Local model + owned native sky; verify atmosphere, galactic grid, ground and fresh frames at every transition. |
 | 2 The Sky in 190,000 Years | Same; native star catalogs, culture, epoch/pointing readback, actual playback and Today restoration. |
-| 3 Next Stop: Mars | Model, approved hash-matching `datasets/mars/{earth,mars}.bin` tables and a separate owned Mars renderer/profile. `/mars-transfer` is a physics UI, not a substitute for native flight; even the standalone solver needs the missing tables. Arrival is an intercept. |
+| 3 Next Stop: Mars | Model and a separate owned Mars renderer/profile. The manifest-pinned Earth/Mars numeric tables are included. `/mars-transfer` is a physics UI, not a substitute for native flight. Arrival is an intercept. |
 | 4 A Year of Sunrises | Model + native sunrise samples at the selected site, horizon playback and delayed live-clock restoration. |
 | 5 Star Cluster Evolution | Model + owned native Hyades catalog playback. The optional seeded particle simulation is separate: port the NVIDIA FP64 OpenCL worker and validate dispatch/readback. Catalog extrapolation is not an N-body result. |
 | 6 Gravitational Lensing Lab | Digest-pinned model planner, owned native M31 reference/live frames, client WebGL2. The renderer gate requires an NVIDIA RTX-number string and rejects software; a genuine nonmatching Spark renderer still fails. Qualify actual renderer and shader results before adapting that gate. |
@@ -37,8 +37,10 @@ Open `http://127.0.0.1:3200/celestial-app`; `/` opens Discovery Engine. Stop wit
 
 ## Local capability checks (on the target)
 
+Run `node scripts/check-spark.mjs` first. It checks this Node process, the AArch64 ELF and version of `/usr/bin/stellarium` (or `STELLARIUM_BIN`), and the installed tag plus digest on loopback Ollama. A nonzero exit means a prerequisite is missing or wrong. Obtain owner approval before offline provisioning. It does not start, download or qualify anything.
+
 1. **Inventory:** `curl -fsS http://127.0.0.1:3200/api/device`; compare with `nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv`. Missing or unsupported fields are unknown, not zero capacity. Inventory is not proof of GPU work.
-2. **Inference:** Have the device owner provision a licensed local Ollama runtime and approved model outside Git, bound to `127.0.0.1:11434`. Check `curl -fsS http://127.0.0.1:11434/api/tags`; restart the server with `LOCAL_MODEL=nemotron-bolt:latest` in addition to the launch variables. For gravity/lensing compare the installed digest to `CHECKPOINT` in `core/experiments/gravity-agent.mjs`; a tag alone is insufficient. Run a real Ask, inspect tool results, token counts and `curl -fsS http://127.0.0.1:11434/api/ps` for the loaded digest and placement. Do not count deterministic results as inference.
+2. **Inference:** Have the device owner provision a licensed local Ollama runtime and approved model outside Git, bound to `127.0.0.1:11434`. Check `curl -fsS http://127.0.0.1:11434/api/tags`; restart the server with `LOCAL_MODEL=nemotron-bolt:latest` in addition to the launch variables. For text inference compare the installed digest to `CHECKPOINT` in `core/inference/checkpoint.mjs`; a tag alone is insufficient. Run a real Ask, inspect tool results, token counts and `curl -fsS http://127.0.0.1:11434/api/ps` for the loaded digest and placement. Do not count deterministic results as inference.
 3. **Native:** Port `core/celestial/{runtime,mars-native-runtime,picking}.mjs` before trying live sky. The current launcher expects a Windows executable, private profiles, a platform-specific picker and specific data layouts, not a system `stellarium` on PATH. Use an approved native ARM build compatible with the 26.3 APIs/data and offline plugin catalogs; check their manifest hashes. Use separate private ordinary/Mars profiles, credentials, writable frame directories and owned drawable processes. Verify actual listener scope (isolated ports 8295/8296 are not a bind restriction), authentication, no online catalog updates, window identity, native timestamps, coordinates, clock, fresh changing frames, input and delayed restoration in both profiles. Do not attach to an existing personal renderer. `/api/celestial/status` separates staged runtime from connection; neither alone proves playback.
 4. **Compute:** If already available, use `clinfo` to inspect GPU device/vendor and `cl_khr_fp64`. `core/experiments/{cluster-compute,gravity}.mjs` select Windows Python; `compute/opencl_gpu.py` loads `OpenCL.dll`. Port process launch and ABI/ICD loading for Linux ARM64, retain NVIDIA GPU-only selection, then compare numerical output against a reference and record actual device, dispatch and readback. CUDA availability alone does not implement OpenCL. Check WebGL2 separately on the presenting browser; do not label a software renderer as Spark acceleration.
 

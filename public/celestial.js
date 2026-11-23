@@ -1,7 +1,7 @@
 import {createCelestialClock} from './celestial-clock.js';
 import {isCelestialApplication} from './celestial-app-shell.js';
 import {scenarios} from './celestial-scenarios.js';
-import {renderScenario,stopScenario,dismissScenarioForHome,scenarioBusy,scenarioContinuation,hasActiveScenario,scenarioInvestigating} from './celestial-scenario-player.js';
+import {renderScenario,stopScenario,releaseScenario,dismissScenarioForHome,scenarioBusy,scenarioContinuation,hasActiveScenario,scenarioInvestigating} from './celestial-scenario-player.js';
 import {examples,renderStudy} from './celestial-studies.js';
 import {initSkyControls} from './celestial-controls.js';
 import {createSkyStream} from './celestial-stream.js';
@@ -39,7 +39,9 @@ export function prepareCelestialRun(){
  if(mars)marsView?.clear();else if(marsView?.active&&!isExplainQuestion($('prompt').value))marsView.close();
  return mars;
 }
-export function initCelestial(change){
+export function initCelestial(change,retire){
+  const initialHelp=$('celestial-example-help').textContent;
+  document.addEventListener('celestial-home',()=>{if(!isCelestialApplication)return;$('prompt').value='';$('celestial-example-help').textContent=initialHelp;$('celestial-altitude').value=$('celestial-altitude').defaultValue;$('mars-launch-today').checked=true;syncLaunch();});
   skyLayout=initSkyLayout();
   marsView=createCelestialMars({onClose:()=>{cachedStatus=null;schedule(0);}});
   const launchDate=$('mars-launch-date'),today=$('mars-launch-today');
@@ -51,12 +53,12 @@ export function initCelestial(change){
   const scenarioGroup=el('optgroup');scenarioGroup.label='Advanced Stellarium scenarios';Object.entries(scenarios).filter(([id])=>!['star_cluster','reveal','sunrise-year'].includes(id)).forEach(([id,s],i)=>{const option=el('option',String(i+5).padStart(2,'0')+' · '+s.title);option.value=id;scenarioGroup.append(option);});$('celestial-example').append(scenarioGroup);
   const missionGroup=el('optgroup');missionGroup.label='Mission simulations';const marsOption=el('option','15 · Next Stop: Mars');marsOption.value='mars-transfer';missionGroup.append(marsOption);$('celestial-example').append(missionGroup);
   const sunriseOption=el('option','16 · '+scenarios['sunrise-year'].title);sunriseOption.value='sunrise-year';missionGroup.append(sunriseOption);
-  $('celestial-example').addEventListener('change',()=>{if(isCelestialApplication&&['gravity_playground','gravitational_lensing'].includes($('celestial-example').value)){resetCelestial();change();return;}const example=examples[$('celestial-example').value];if(!example)return;$('prompt').value=example.prompt;if(example.utc)skyClock.simulation(example.utc);$('celestial-example-help').textContent=example.description;if($('celestial-example').value==='mars-transfer')return;resetCelestial();change();});
+  $('celestial-example').addEventListener('change',()=>{if(isCelestialApplication&&['gravity_playground','gravitational_lensing'].includes($('celestial-example').value)){resetCelestial();change();return;}const example=examples[$('celestial-example').value];if(!example)return;$('prompt').value=example.prompt;if(example.utc)skyClock.simulation(example.utc);$('celestial-example-help').textContent=example.description;if(!isCelestialApplication&&$('celestial-example').value==='mars-transfer')return;resetCelestial();change();});
   $('prompt').addEventListener('input',()=>{if(!isCelestialApplication||!['star_cluster','gravity_playground','gravitational_lensing'].includes($('celestial-example').value))$('celestial-example').value='';});
   document.addEventListener('celestial-future-restored',event=>{stopScenario();lastReport=null;if(event.detail?.clockMode==='live')skyClock.home();});
   document.addEventListener('celestial-scenario-changing',()=>skyInspector?.close());
   skyInspector=initSkyInspector({enabled:()=>active&&!running&&!scenarioBusy()&&!skyClock.syncing&&!document.hidden});
-  skyStream=createSkyStream({options:()=>lastReport?.scenario?.id==='star_cluster'?{headers:{'x-cluster-view':lastReport.scenario.playbackId}}:{},image:$('celestial-frame'),enabled:()=>active&&!document.hidden,shown:frame=>{
+  skyStream=createSkyStream({options:()=>lastReport?.scenario?.id==='star_cluster'?{headers:{'x-cluster-view':lastReport.scenario.playbackId}}:{},image:$('celestial-frame'),enabled:()=>active&&!homeSyncing&&!document.hidden,shown:frame=>{
     $('celestial-frame').dataset.captureAt=String(frame.at);$('celestial-empty').hidden=true;const now=performance.now();presented++;
     frameTimes.push({time:now,ageMs:Math.max(0,Date.now()-frame.at),sequence:frame.sequence});frameTimes=frameTimes.filter(f=>now-f.time<5000);
     if(now-lastLabelAt>1000){
@@ -67,12 +69,16 @@ export function initCelestial(change){
   },error:message=>{frameTimes=[];$('celestial-frame-status').textContent='Live view paused: '+message;if(isCelestialApplication&&$('celestial-frame').hidden&&/another viewer/i.test(message)){$('celestial-empty').querySelector('h3').textContent='The sky is open in another viewer.';$('celestial-empty').querySelector('p').textContent='Use one active Celestial Explorer viewer. Close or hide the other viewer tab to continue here.';}}});
   skyControls=initSkyControls({picked:point=>skyInspector.pick(point),enabled:()=>active&&!running&&!scenarioBusy()&&!document.hidden,changed:()=>schedule(0),error:message=>{$('celestial-frame-status').textContent=message;}});
   for(const id of ['celestial-site','celestial-time','celestial-altitude'])$(id).addEventListener('change',()=>{resetCelestial();change();});
-  $('celestial-home').addEventListener('click',async()=>{if(running||homeSyncing)return;homePending='manual';dismissScenarioForHome();await homeSky();schedule(0);});
+  $('celestial-home').addEventListener('click',async()=>{if(homeSyncing||running&&!isCelestialApplication)return;
+    if(isCelestialApplication){
+      await homeSky({retire:()=>{const drained=retire();$('celestial-example').value='';document.dispatchEvent(new Event('celestial-home'));return drained;}});
+    }else{homePending='manual';dismissScenarioForHome();await homeSky();}
+    schedule(0);});
   $('celestial-start').addEventListener('click',()=>void startSky());
   $('celestial-export').addEventListener('click',()=>{if(!lastReport)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastReport,null,2)],{type:'application/json'}));const link=el('a');link.href=url;link.download='celestial-investigation.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 }
 export function celestialVisibility(visible){active=visible;skyLayout?.visible(visible);dictation?.visible(visible);clearTimeout(timer);if(!visible){marsView?.clear();stopScenario(true);skyInspector?.close();skyControls?.pause();skyStream?.stop();frameTimes=[];}if(visible)schedule(0);}
-export function celestialRunning(value){running=value;if(value&&(scenarios['sunrise-year'].prompt===$('prompt').value||$('celestial-example').value==='sunrise-year'||/\b(?:sunrise|sun rises?)\b.*\byear\b/i.test($('prompt').value)))skyStream?.stop();marsView?.running(value);$('mars-launch-plan').disabled=value;dictation?.update();$('celestial-home').disabled=value||homeSyncing;scenarioInvestigating(value);skyClock?.running(value);if(!value){cachedStatus=null;statusAt=0;lastLabelAt=0;}$('celestial-frame').classList.toggle('controls-paused',value);if(value){if(!isMarsMissionPrompt($('prompt').value)&&!marsView?.active)skyInspector?.close();skyControls?.pause();frameTimes=[];}$('celestial-mouse-help').textContent=value?'Sky controls paused while the agent investigates.':'Click an object for its data · Drag to look around · Scroll to zoom';if(!value&&active)schedule(0);}
+export function celestialRunning(value){running=value;if(value&&(scenarios['sunrise-year'].prompt===$('prompt').value||$('celestial-example').value==='sunrise-year'||/\b(?:sunrise|sun rises?)\b.*\byear\b/i.test($('prompt').value)))skyStream?.stop();marsView?.running(value);$('mars-launch-plan').disabled=value;dictation?.update();$('celestial-home').disabled=homeSyncing||value&&!isCelestialApplication;scenarioInvestigating(value);skyClock?.running(value);if(!value){cachedStatus=null;statusAt=0;lastLabelAt=0;}$('celestial-frame').classList.toggle('controls-paused',value);if(value){if(!isMarsMissionPrompt($('prompt').value)&&!marsView?.active)skyInspector?.close();skyControls?.pause();frameTimes=[];}$('celestial-mouse-help').textContent=value?'Sky controls paused while the agent investigates.':'Click an object for its data · Drag to look around · Scroll to zoom';if(!value&&active)schedule(0);}
 function schedule(delay){clearTimeout(timer);if(active)timer=setTimeout(refresh,delay);}
 async function startSky(){
  if(startPending)return;
@@ -89,13 +95,31 @@ async function startSky(){
  finally{startPending=false;cachedStatus=null;schedule(250);}
 }
 document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(document.hidden){skyStream?.stop();frameTimes=[];}else if(active)schedule(0);});
-async function homeSky({startup=false}={}){
- if(homeSyncing)return;homeSyncing=true;scenarioInvestigating(true);$('celestial-home').disabled=true;try{const response=await fetch('/api/celestial/home',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const data=await response.json();if(response.status===409)return;if(!response.ok)throw Error(data.error||'Starting sky unavailable.');homePending=false;if(startup && isCelestialApplication && ['star_cluster','gravity_playground','gravitational_lensing'].includes($('celestial-example').value)){cachedStatus=null;return;}resetCelestial();customObserver=null;$('celestial-site').value='san-jose';$('celestial-example').value='';skyClock.home();cachedStatus=null;document.dispatchEvent(new Event('celestial-home'));}
- catch(e){$('error').textContent=e.message;}finally{homeSyncing=false;scenarioInvestigating(false);$('celestial-home').disabled=running;}
+async function homeSky({startup=false,retire}={}){
+ if(homeSyncing)return;
+ homeSyncing=true;const header=$('celestial-home'),picker=$('celestial-example');header.disabled=true;
+ try{
+  if(retire){homePending=false;const drain=retire();picker.disabled=true;$('run').disabled=true;await drain;}
+  else scenarioInvestigating(true);
+  for(let attempt=0;;attempt++){
+   const response=await fetch('/api/celestial/home',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+   const data=await response.json();
+   if(response.status===409){
+    if(!retire)return; // Startup/legacy refresh polls again.
+    if(attempt<239){await new Promise(resolve=>setTimeout(resolve,250));continue;}
+   }
+   if(!response.ok)throw Error(data.error||'Starting sky unavailable.');
+   break;
+  }
+  homePending=false;cachedStatus=null;if(startup&&isCelestialApplication&&picker.value)return;
+  resetCelestial();customObserver=null;$('celestial-site').value='san-jose';picker.value='';skyClock.home();
+  document.dispatchEvent(new Event('celestial-home'));
+ }catch(e){$('error').textContent=e.message+(retire?' Retry Reset sky.':'');}
+ finally{homeSyncing=false;scenarioInvestigating(false);header.disabled=running&&!isCelestialApplication;if(retire){picker.disabled=false;$('run').disabled=false;}}
 }
 async function refresh(){
-  if(!active||document.hidden||refreshing)return;
-  if(marsView?.active){skyStream?.stop();schedule(500);return;}
+  if(!active||document.hidden||refreshing||homeSyncing)return;
+  if(marsView?.active||isCelestialApplication&&$('celestial-example').value==='gravitational_lensing'){skyStream?.stop();schedule(500);return;}
   refreshing=true;
   try{
     if(running){
@@ -107,7 +131,7 @@ async function refresh(){
       const response=await fetch('/api/celestial/status');if(!response.ok)throw Error('Planetarium status unavailable.');
       cachedStatus=await response.json();statusAt=performance.now();
     }
-    const status=cachedStatus;if(running||!active||document.hidden)return;
+    const status=cachedStatus;if(running||homeSyncing||!active||document.hidden)return;
     $('celestial-connection').textContent=status.connected?'Stellarium 26.3 connected · native sky rendering':status.available?'Planetarium ready to start':'Planetarium not staged · see development setup';$('celestial-start').hidden=status.connected;
     $('celestial-frame').classList.toggle('controls-paused',scenarioBusy());$('celestial-mouse-help').textContent=scenarioBusy()?'Scene playback controls the sky. Pause playback before inspecting or moving the view.':'Click an object for its data · Drag to look around · Scroll to zoom';
     if(status.connected){startAttempted=true;startError='';$('celestial-start').disabled=false;if(homePending){await homeSky({startup:homePending==='startup'});return;}if(await skyClock.synchronize(status)){await skyLayout.resizeNative();void skyStream.start();}}
@@ -125,6 +149,7 @@ async function refresh(){
   }catch(e){cachedStatus=null;skyStream.stop();frameTimes=[];$('celestial-frame-status').textContent='Live view paused: '+e.message;}
   finally{refreshing=false;schedule(running?250:500);}
 }
+export function releaseExperiment(options){skyStream?.dispose();$('celestial-frame').hidden=true;delete $('celestial-frame').dataset.captureAt;return [releaseScenario(options),marsView?.release()].filter(Boolean);}
 export function resetCelestial(){marsView?.clear();stopScenario();lastReport=null;skyInspector?.close();$('celestial-results').replaceChildren();$('celestial-results').hidden=true;$('celestial-export').hidden=true;viewNotice(null);}
 export function renderCelestial(report){
   if(report.mission==='mars-transfer'){skyControls?.pause();skyStream?.stop();marsView.show(report);return;}

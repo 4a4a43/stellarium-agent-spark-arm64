@@ -83,6 +83,7 @@ const transcribeSpeech=createSpeechTranscriber();
 const deviceInfo=createDeviceInfo();
 let marsCalculating=false;
 const nativeMars=createNativeMarsService();let marsMissionSession=null,nativeMarsStream=false;
+let abandonedCelestialRun=false;
 let running = false;let scenarioSession=null;let studySession=null;let surveyProgress=null;let mechanicalProgress=null;
 let viewTask=null,streamActive=false,clockMode='live',previewDuringRun=false;
 let lensKey,lensDrain;
@@ -120,6 +121,7 @@ export const server = http.createServer(async (req, res) => {
       const {fov}=await readJsonBody(req,128,'Live field');if(![2,4].includes(fov))throw Error('Unsupported native field.');
       if(lensDrain)await lensDrain;
       if(res.destroyed)return;
+      if(req.headers['x-lens-run']!==lensKey)throw Error('Lens run has ended.');
       if(!ownsSky()||running||viewTask||scenarioSession||studySession||marsMissionSession)throw Error('Native sky unavailable or reserved.');
       running=true;let release;lensDrain=new Promise(ok=>release=ok);
       const stop=new AbortController(),end=()=>stop.abort(),timer=setTimeout(()=>res.destroy(),120000);
@@ -239,16 +241,30 @@ export const server = http.createServer(async (req, res) => {
       let result;try{result=await viewTask;}finally{viewTask=null;}
       res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
     }
+    // Picker fence. Restore displaced experiment state, but do not initialize a new Home view.
+    if(req.method==='POST'&&url.pathname==='/api/celestial/handoff'){
+      const body=await readJsonBody(req,128,'Experiment handoff');
+      if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length)throw Error('Experiment handoff takes no arguments.');
+      // A disconnected non-Mars Ask may still be measuring the sky. Let its
+      // validated transaction finish rather than aborting halfway through native writes.
+      const deadline=Date.now()+3000;
+      while(abandonedCelestialRun&&running&&!res.destroyed&&Date.now()<deadline)await new Promise(ok=>setTimeout(ok,75));
+      if(res.destroyed)return;
+      if(running||viewTask||lensBusy||marsCalculating){res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Wait for the outgoing investigation to finish.'}));return;}
+      viewTask=(async()=>{await nativeMars.close();if(scenarioSession&&!scenarioSession.restored)await restoreSession(scenarioSession,stellariumAdapter());scenarioSession=null;marsMissionSession=null;studySession=null;lensKey=null;})();
+      try{await viewTask;}finally{viewTask=null;}
+      res.setHeader('Content-Type','application/json');res.end(JSON.stringify({released:true}));return;
+    }
     if(req.method==='POST'&&['/api/celestial/home','/api/celestial/viewport'].includes(url.pathname)){
       const body=await readJsonBody(req,300,'Presentation request');
       const home=url.pathname.endsWith('/home');if(home&&(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length))throw Error('Reset sky takes no arguments.');if(!home)validateViewportSize(body);
       if(home){await scenarioSession?.futurePlayback?.pause();await scenarioSession?.satellitePlayback?.pause();}
-      if(running||viewTask){res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Wait for the current sky operation.'}));return;}
-      viewTask=(async()=>{const native=stellariumAdapter();if(!home)return native.resizeViewport(body);marsMissionSession=null;await nativeMars.close();studySession=null;if(scenarioSession){await restoreSession(scenarioSession,native);scenarioSession=null;}manualCamera.resetCamera();const result=await initializeSky(native);clockMode='live';return result;})();let result;try{result=await viewTask;}finally{viewTask=null;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
+      if(running||viewTask||home&&(lensBusy||marsCalculating)){res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Wait for the current sky operation.'}));return;}
+      viewTask=(async()=>{const native=stellariumAdapter();if(!home)return native.resizeViewport(body);lensKey=null;marsMissionSession=null;await nativeMars.close();studySession=null;if(scenarioSession){if(!scenarioSession.restored)await restoreSession(scenarioSession,native);scenarioSession=null;}manualCamera.resetCamera();const result=await initializeSky(native);clockMode='live';return result;})();let result;try{result=await viewTask;}finally{viewTask=null;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
     }
     if(req.method==='POST'&&url.pathname==='/api/celestial/start'){
       if(running)throw Error('Wait for the investigation to finish.');
-      if(isolatedPreview){res.end(JSON.stringify(await startIsolatedSky()));return;}
+      if(isolatedPreview||process.env.CELESTIAL_REQUIRE_OWNED==='1'){res.end(JSON.stringify(await startIsolatedSky()));return;}
       try{await stellariumAdapter().status();res.end(JSON.stringify({started:true,existing:true}));}catch{res.end(JSON.stringify(launchStellarium()));}return;
     }
     if(req.method==='POST'&&url.pathname==='/api/celestial/scenario'){
@@ -282,7 +298,7 @@ export const server = http.createServer(async (req, res) => {
       if(satellite)await scenarioSession.satellitePlayback.pause();
       if(running||viewTask){res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Wait for the current sky operation.'}));return;}
       manualCamera.resetCamera();const plan=scenarioSession.plan;viewTask=body.action==='restore'?restoreSession(scenarioSession,stellariumAdapter()):applyScenarioScene(plan,body.index,stellariumAdapter(),AbortSignal.timeout(15000));let output;
-      try{output=await viewTask;if(future&&!body.action)await scenarioSession.futurePlayback.seek(body.index);if(satellite&&!body.action)await scenarioSession.satellitePlayback.seek(body.index);if((future||satellite)&&body.action==='restore')scenarioSession=null;}finally{viewTask=null;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify(output));return;
+      try{output=await viewTask;scenarioSession.restored=body.action==='restore';if(future&&!body.action)await scenarioSession.futurePlayback.seek(body.index);if(satellite&&!body.action)await scenarioSession.satellitePlayback.seek(body.index);if((future||satellite)&&body.action==='restore')scenarioSession=null;}finally{viewTask=null;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify(output));return;
     }
     if(req.method==='POST'&&url.pathname==='/api/celestial/focus'){
       if(running)throw Error('Wait for the investigation to finish.');
@@ -381,9 +397,9 @@ export const server = http.createServer(async (req, res) => {
       if(body.demo==='astronomy'&&body.dataset==='survey'&&body.progressId!==undefined&&(!/^[0-9a-f-]{36}$/i.test(body.progressId)||typeof body.progressId!=='string'))throw Error('Invalid survey progress ID.');
       if (running) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Another investigation is running. Try again after it finishes.' })); return; }
       const marsRunController=marsMission?new AbortController():null;
-      const disconnected=()=>{if(!res.writableEnded)marsRunController?.abort();};
-      if(marsRunController)res.once('close',disconnected);
-      running=true;try{await scenarioSession?.futurePlayback?.pause();await scenarioSession?.satellitePlayback?.pause();}catch(e){running=false;throw e;}
+      const disconnected=()=>{if(!res.writableEnded){abandonedCelestialRun=true;marsRunController?.abort();}};
+      if(body.demo==='celestial')res.once('close',disconnected);
+      running=true;try{await scenarioSession?.futurePlayback?.pause();await scenarioSession?.satellitePlayback?.pause();}catch(e){running=false;abandonedCelestialRun=false;res.removeListener('close',disconnected);throw e;}
       running = true;previewDuringRun=body.demo==='celestial'&&(scenarioId(body)==='reveal'||!scenarioId(body)&&!studyKind(body.prompt));
       const progress=body.demo==='astronomy'&&body.dataset==='survey'&&body.surveyTarget===undefined?{id:body.progressId||randomUUID(),total:SURVEY_SIZE,screened:0,sampleCount:0,phase:'waiting'}:null;
       if(progress)surveyProgress=progress;
@@ -450,7 +466,7 @@ export const server = http.createServer(async (req, res) => {
         }
         throw error;
       }
-      finally { running = false;previewDuringRun=false;if(marsRunController)res.removeListener('close',disconnected); }
+      finally { running = false;previewDuringRun=false;abandonedCelestialRun=false;res.removeListener('close',disconnected); }
       if(progress)progress.phase='complete';
       if(res.destroyed)return;
       if(marsMission&&investigation.result?.mission==='mars-transfer'){

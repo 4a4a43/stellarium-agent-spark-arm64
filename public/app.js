@@ -1,5 +1,5 @@
 import {createSurveyUI} from './survey.js';
-import {initCelestial,celestialRequest,celestialVisibility,celestialRunning,resetCelestial,renderCelestial,celestialDictationBusy,prepareCelestialRun} from './celestial.js';
+import {initCelestial,celestialRequest,celestialVisibility,celestialRunning,resetCelestial,renderCelestial,celestialDictationBusy,releaseExperiment,prepareCelestialRun} from './celestial.js';
 import {createTransitPlayer} from './transit-player.js';
 import {createLocalCost} from './local-cost.js';
 import {createMechanicalBench} from './mechanical.js';
@@ -9,6 +9,37 @@ const $ = id => document.getElementById(id);
 let demo = 'home', view = 'raw', result = null, busy = false;
 let marsRequest=null,askGravity=null;
 $('celestial-mars-cancel').addEventListener('click',()=>marsRequest?.abort());
+// Only one owner may publish a result. Rapid selections share the outstanding
+// release queue; failed cleanup stays at its head for the next explicit Ask.
+let generation=0,askPending=false,lensPublished=false,releaseWork=null,activityInterval=null;
+const releases=[];
+function drainReleases(){
+ if(!releaseWork&&releases.length)releaseWork=Promise.resolve().then(async()=>{
+  while(releases.length){await releases[0]();releases.shift();}
+ }).finally(()=>{releaseWork=null;});
+ return releaseWork;
+}
+async function settlePreviousSky(){
+ // Disconnecting fetch is not an acknowledgement that the host released its lock.
+ for(let attempt=0;;attempt++){
+  const r=await fetch('/api/celestial/handoff',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const reply=await r.json();if(r.ok&&reply.released===true)return;if(r.status!==409||attempt>=39)throw Error(reply.error||'Previous run has not released the sky.');
+  await new Promise(resolve=>setTimeout(resolve,250));
+ }
+}
+function retireExperiment(home=false){
+ clearInterval(activityInterval);activityInterval=null;
+ const owner=++generation;const hostReservation=Boolean(result?.mission==='mars-transfer'||result?.scenario?.id==='reveal'||lensPublished);
+ lensPublished=false;releases.push(...releaseExperiment({home}));
+ if(askPending)marsRequest?.abort();
+ if(!home&&(askPending||hostReservation))releases.push(settlePreviousSky);askPending=false;marsRequest=null;
+ lockControls(false);$('runtime').textContent='CELESTIAL EXPLORER / LOCAL PLANETARIUM';$('celestial-mars-cancel').hidden=true;$('trace').setAttribute('aria-busy','false');
+ return {owner,drain:drainReleases()};
+}
+if(isCelestialApplication)$('celestial-example').addEventListener('change',()=>{
+ const {owner,drain}=retireExperiment();
+ drain?.catch(e=>{if(owner===generation)$('error').textContent='Could not release previous experiment: '+e.message+' Retry with Ask.';});
+},true);
 let sampleIndex=0,sampleCount=1;
 let surpriseSeed=null;
 function freshSurpriseSeed(){let seed;do{seed=crypto.getRandomValues(new Uint32Array(1))[0];}while(seed===surpriseSeed);return seed;}
@@ -55,12 +86,12 @@ for (const key of Object.keys(config)) $(key).addEventListener('click', () => {
 });
 function resetSky(){result=null;resetCelestial();$('status').textContent='READY';$('error').textContent='';$('trace').replaceChildren();metrics([['TARGETS','—',''],['SUN ALTITUDE','—','°'],['EVIDENCE','—','']]);$('finding-title').textContent='Your observing mission is ready.';$('finding-text').textContent='Run the local agent to survey the selected sky, rank targets and move Stellarium.';$('caveat').textContent='Stellarium computes catalog and ephemeris coordinates. Real observing conditions require weather, equipment and obstruction information not supplied by this demo.';}
 document.addEventListener('real-observation-run',event=>{const {phase,payload}=event.detail;if(phase==='start'){if(busy){event.preventDefault();return;}lockControls(true);celestialCost.start();}else{if(phase==='complete')celestialCost.show(payload);else celestialCost.fail(payload?.localUsage);lockControls(false);}});
-document.addEventListener('celestial-home',()=>{celestialCost.reset();if(demo==='celestial')resetSky();});
+document.addEventListener('celestial-home',()=>{celestialCost.reset();if(demo==='celestial'){resetSky();if(isCelestialApplication)$('mode').textContent=startupMode;}});
 $('run').addEventListener('click', run);
 $('prompt').addEventListener('keydown',event=>{if(demo==='celestial'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!busy)run();}});
 $('analyze-sample').addEventListener('click',run);
 function lockControls(locked){
-  busy=locked;celestialRunning(locked&&demo==='celestial');for(const control of document.querySelectorAll('select,textarea,input'))control.disabled=locked;
+  busy=locked;celestialRunning(locked&&demo==='celestial');for(const control of document.querySelectorAll('select,textarea,input'))control.disabled=locked&&!(isCelestialApplication&&control.id==='celestial-example');
   $('run').disabled=locked||(demo==='astronomy'&&!observations);$('analyze-sample').disabled=$('run').disabled;
   $('new-sample').disabled=locked||(!['surprise','survey'].includes($('dataset').value)&&sampleCount<2);
 }
@@ -111,9 +142,13 @@ for (const button of document.querySelectorAll('[data-view]')) button.addEventLi
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('selected', b === button)); draw();
 });
 async function run() {
-  if(demo==='celestial'&&celestialDictationBusy())return;
+  if(demo==='celestial'&&(celestialDictationBusy()||$('celestial-home').disabled))return;
   if (busy||demo==='mechanical'||demo==='astronomy'&&!observations) return;
-  if(demo==='celestial'&&askGravity&&['gravity_playground','gravitational_lensing'].includes($('celestial-example').value))return askGravity(lockControls);
+  const owner=generation;
+  if(isCelestialApplication&&releases.length){lockControls(true);try{await drainReleases();}catch(e){if(owner===generation)$('error').textContent='Could not release previous experiment: '+e.message+' Retry with Ask.';return;}finally{if(owner===generation)lockControls(false);}if(owner!==generation)return;}
+  if(demo==='celestial'&&askGravity&&['gravity_playground','gravitational_lensing'].includes($('celestial-example').value)){
+    askPending=true;try{await askGravity(v=>{if(owner===generation)lockControls(v);});if(owner===generation)lensPublished=$('celestial-example').value==='gravitational_lensing';return;}finally{if(owner===generation)askPending=false;}
+  }
   // This exact shortcut shares Reset sky's restoration and UI synchronization.
   if(demo==='celestial'&&/^\s*(?:please\s+)?reset\s+(?:the\s+)?view[.!?]?\s*$/i.test($('prompt').value)){
     $('celestial-home').click();return;
@@ -121,14 +156,14 @@ async function run() {
   transitPlayer.reset();
   const marsRun=demo==='celestial'&&prepareCelestialRun();
   if(marsRun===null)return;
-  marsRequest=marsRun?new AbortController():null;$('celestial-mars-cancel').hidden=!marsRun;
+  askPending=isCelestialApplication; marsRequest=marsRun||askPending?new AbortController():null;$('celestial-mars-cancel').hidden=!marsRun;
   lockControls(true); $('status').textContent = 'RUNNING'; $('error').textContent = '';
   if(demo==='celestial')celestialCost.start();
   $('runtime').textContent='LOCAL ANALYSIS / RUNNING';
   result=null;$('analyze-sample').hidden=demo!=='astronomy';if(demo==='astronomy')$('analyze-sample').textContent='Analyzing…';$('finding-card').classList.remove('awaiting-analysis');$('metrics').hidden=demo==='astronomy';
   if(demo==='astronomy'){resetChartView();updateAnalysisViews();}if(demo!=='celestial')draw();
   metrics([['RESULT','—',''],['RESULT','—',''],['RESULT','—','']]);$('finding-title').textContent='Investigation in progress.';$('finding-text').textContent='The previous result has been cleared. Waiting for local tools and validation.';
-  for(const control of document.querySelectorAll('select,textarea,input'))control.disabled=true;
+  if(isCelestialApplication)$('celestial-example').disabled=false;
   $('trace').replaceChildren();
   const pending=document.createElement('li');pending.className='analysis-activity';
   const orbit=document.createElement('span');orbit.className='activity-orbit';orbit.setAttribute('aria-hidden','true');
@@ -141,11 +176,11 @@ async function run() {
   const elapsed=document.createElement('small');elapsed.className='activity-elapsed';elapsed.setAttribute('aria-hidden','true');elapsed.textContent='0.0 s elapsed';
   activity.append(heading,detail,elapsed);pending.append(orbit,activity);$('trace').append(pending);$('trace').setAttribute('aria-busy','true');
   const activityStarted=performance.now();
-  const activityTimer=setInterval(()=>{elapsed.textContent=`${((performance.now()-activityStarted)/1000).toFixed(1)} s elapsed`;},100);
+  const activityTimer=activityInterval=setInterval(()=>{elapsed.textContent=`${((performance.now()-activityStarted)/1000).toFixed(1)} s elapsed`;},100);
   try {
     const body=demo==='celestial'?{demo,prompt:$('prompt').value,...celestialRequest()}:{demo,prompt:$('prompt').value,dataset:$('dataset').value,sample:sampleIndex,...($('dataset').value==='surprise'?{seed:surpriseSeed}:{}),initial:Number($('initial').value),target:Number($('target').value)};
     const response = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),...(marsRequest?{signal:marsRequest.signal}:{}) });
-    const payload = await response.json();
+    const payload = await response.json();if(owner!==generation)return;
     if (!response.ok){const failure=new Error(payload.error||'The investigation failed.');failure.partialEffects=payload.partialEffects;failure.localUsage=payload.localUsage;throw failure;}
     if(demo==='celestial')celestialCost.show(payload);
     if(demo==='astronomy'&&payload.result?.manifest?.sha256!==observations.manifest.sha256)throw Error('Analysis does not match the loaded sample. Reload the observations before retrying.');
@@ -158,6 +193,7 @@ async function run() {
     $('runtime').textContent = `${payload.planner.promptUsed ? 'LOCAL AGENT' : 'DETERMINISTIC TOOLS'} / ${payload.metrics.calls} TOOL CALLS / ${(payload.elapsed / 1000).toFixed(2)} s`;
     renderResults();updateAnalysisViews(); draw();
   } catch (e) {
+    if(owner!==generation)return;
     if(demo==='celestial')celestialCost.fail(e.localUsage);
     $('runtime').textContent='LOCAL ANALYSIS / INCOMPLETE';
     result = null; draw(); metrics([['RESULT', '—', ''], ['RESULT', '—', ''], ['RESULT', '—', '']]);
@@ -165,7 +201,7 @@ async function run() {
     $('error').textContent = e.name==='AbortError'?'Mission planning cancelled. Some token usage may be unavailable; session totals are a recorded minimum. Your sky was preserved.':e.message; $('status').textContent = 'FAILED'; $('trace').replaceChildren();
     if(e.partialEffects){for(const [title,detail] of e.partialEffects.trace){const li=document.createElement('li'),strong=document.createElement('strong'),p=document.createElement('p');strong.textContent=title;p.textContent=detail;li.append(strong,p);$('trace').append(li);}if(e.partialEffects.changes.length)$('finding-text').textContent='The run stopped before publication. Verified display changes listed in the log were already applied.';}
   }
-  finally {marsRequest=null;$('celestial-mars-cancel').hidden=true;clearInterval(activityTimer);$('trace').setAttribute('aria-busy','false');if(demo==='astronomy'&&observations){$('analyze-sample').hidden=false;$('analyze-sample').textContent=result?'Analyze again ↗':'Retry analysis ↗';}lockControls(false);}
+  finally {clearInterval(activityTimer);if(owner!==generation)return;activityInterval=null;askPending=false;marsRequest=null;$('celestial-mars-cancel').hidden=true;$('trace').setAttribute('aria-busy','false');if(demo==='astronomy'&&observations){$('analyze-sample').hidden=false;$('analyze-sample').textContent=result?'Analyze again ↗':'Retry analysis ↗';}lockControls(false);}
 }
 function metrics(items) {
   $('metrics').replaceChildren(...items.map(([label, value, unit]) => {
@@ -241,7 +277,8 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerleave', draw);
 new ResizeObserver(draw).observe(canvas);
 await fetch('/api/status').then(r => r.json()).then(s => {sampleCount=s.observationSamplesPerKind||1;localAgentEnabled=s.mode.startsWith('Local model');updateSampleLabel(); $('mode').textContent = s.mode; if (localAgentEnabled) $('controller-note').textContent = 'The local agent selects approved tools and reads their results. Controls set the experiment inputs. A report is accepted only after scientific validation.'; }).catch(() => {});
-initCelestial(()=>{if(demo==='celestial')resetSky();});
+const startupMode=$('mode').textContent;
+initCelestial(()=>{if(demo==='celestial')resetSky();},()=>retireExperiment(true).drain);
 
 // Homepage entry points share the demo navigation lifecycle.
 for(const button of document.querySelectorAll('[data-open-demo]'))button.addEventListener('click',()=>$(button.dataset.openDemo).click());

@@ -24,10 +24,11 @@ export async function startIsolatedSky(){
   return launchStellarium();
 }
 export const credential=()=>existsSync(secret)?readFileSync(secret,'utf8').trim():'';
-export const runtimeAvailable=()=>existsSync(runtimePath);
+// This inherited process launcher is Windows-only; an ELF installation is not yet an owned sky adapter.
+export const runtimeAvailable=()=>process.platform==='win32' && process.arch==='x64' && existsSync(runtimePath);
 export function launchStellarium(){
   if(owned&&owned.exitCode===null)return {started:true,owned:true};
-  if(!runtimeAvailable())throw Error('Stellarium is not staged. Run the documented development acquisition and extraction first.');
+  if(!runtimeAvailable())throw Error('Owned native renderer unavailable. On Spark the Linux launcher integration is not qualified; no substitute sky is provided.');
   mkdirSync(new URL('frames/',profile),{recursive:true});
   const minorPath=new URL('data/ssystem_minor.ini',profile);
   mkdirSync(new URL('data/',profile),{recursive:true});

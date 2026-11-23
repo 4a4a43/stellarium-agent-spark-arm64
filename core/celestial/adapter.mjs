@@ -1,6 +1,6 @@
 import {ensureSunriseDrawable} from './picking.mjs';
 import {validateViewportSize} from './presentation.mjs';
-import {credential,skyPort} from './runtime.mjs';
+import {credential,skyPort,ownsSky} from './runtime.mjs';
 import {computerClock} from './clock.mjs';
 import {WIDE_WEST_VIEW,NATIVE_MIN_FOV_DEG} from './camera.mjs';
 import {CONTROL_SPECS,validateArguments,controlEqual} from './control-schema.mjs';
@@ -34,6 +34,7 @@ export function stellariumAdapter({transport=fetch}={}){
     }
   }
   async function requestOnce(path,params={},post=false,signal,textMode=false){
+    if(transport===fetch&&!ownsSky())throw Error('No ordinary renderer owned by this host.');
     const combined=AbortSignal.any([AbortSignal.timeout(5000),...(signal?[signal]:[])]),query=new URLSearchParams(params);
     // The pinned native HTTP implementation accepts its APIParameters in the
     // query for POST too. This avoids its rejected Node form-body requests.

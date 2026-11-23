@@ -114,7 +114,7 @@ export function createCelestialMars({onClose}){
   $('celestial-mars-phase').textContent=complete?'Mars intercept reached · transfer complete. Orbital capture is not simulated.':intro?(cinematic.running?(cinematic.phase==='earth'?'Earth departure · preparing our journey…':cinematic.phase==='reframe'?'Framing the solar system · Earth stays in view.':'Pulling back · tracking Earth.'):'Camera paused · Play continues the reveal.'):cinematic?.phase==='mars-center'?'Following Mars · preparing approach':cinematic?.phase==='approach'?'Approaching Mars · cinematic camera':playing?(fraction<.12?'Departure · leaving Earth on the transfer orbit':'Cruise · 45-second journey'):reduced.matches?'Paused · reduced motion. Play or scrub when ready.':'Paused · the native sky is preserved.';
  }
  function dispose(){autoOpen=false;surface.clear();closeInfo();native.close();clearTimeout(seekTimer);player?.dispose();plot?.dispose();clearArrival();player=null;plot=null;nativeMode=false;nativeOpening=false;}
- function clear(){dispose();report=null;view.hidden=true;missionControls.hidden=true;details.hidden=true;viewport.classList.remove('mars-active');$('data-badge').textContent='ACTUAL STELLARIUM';$('plot-title').textContent='Planetarium workspace';}
+ function clear(){dispose();$('celestial-mars-native-frame').hidden=true;delete $('celestial-mars-native-frame').dataset.captureAt;report=null;view.hidden=true;missionControls.hidden=true;details.hidden=true;viewport.classList.remove('mars-active');$('data-badge').textContent='ACTUAL STELLARIUM';$('plot-title').textContent='Planetarium workspace';}
  function close(){clear();$('celestial-connection').textContent='Returning to your preserved sky…';onClose();$('prompt').focus({preventScroll:true});}
  $('celestial-mars-return').addEventListener('click',close);
  $('celestial-mars-arrival-close').addEventListener('click',closeArrival);
@@ -134,7 +134,7 @@ export function createCelestialMars({onClose}){
   const root=$('celestial-mars-answers'),card=el('section');card.append(el('h3',answer.answer.title));for(const paragraph of answer.answer.paragraphs)card.append(el('p',paragraph));
   const sources=el('p','Bundled sources: '+answer.answer.sources.map(s=>s.title).join('; '));card.append(sources);root.append(card);for(const old of [...root.children].slice(0,-4))old.remove();details.hidden=false;
  }
- return {get active(){return report!==null;},pause,explain,close,clear,
+ return {get active(){return report!==null;},release:native.release,pause,explain,close,clear,
   running(value){busy=value;if(value){surface.clear();pause();}unlock();if(!value&&autoOpen){autoOpen=false;void openNative();}},
   show(value){
    dispose();report=value;view.hidden=false;missionControls.hidden=false;details.hidden=false;viewport.classList.add('mars-active');$('data-badge').textContent='MISSION SIMULATION';$('plot-title').textContent='Mars mission workspace';$('celestial-connection').textContent='Local mission simulation · Sun-centered · native sky preserved';$('celestial-mars-answers').replaceChildren();

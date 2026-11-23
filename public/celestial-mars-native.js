@@ -7,10 +7,11 @@ export function createMarsNativeView({image,onState,onError,onInspectionError}){
  const query=()=>new URLSearchParams(owner).toString();
  const stream=createSkyStream({image,enabled:()=>ready&&!document.hidden,source:()=>'/api/celestial/mars-native/stream?'+query(),shown:frame=>{image.dataset.captureAt=String(frame.at);},error:message=>fail(message)});
  async function request(path,body,signal){const response=await fetch('/api/celestial/mars-native/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,cache:'no-store',keepalive:path==='control'&&body.action==='close'}),data=await response.json();if(!response.ok)throw Error(data.error||'Native mission request failed.');return data;}
- function close(){
+ function release(){
   generation++;opening?.abort();opening=null;ready=false;clearTimeout(poll);clearTimeout(resizeTimer);clearTimeout(gestureTimer);pendingGesture={dx:0,dy:0,zoom:0};pendingCamera=null;stream.dispose();const old=owner;owner=null;
-  if(old)void request('control',{...old,action:'close'}).catch(()=>{});
+  if(old)return async()=>{await queue;await request('control',{...old,action:'close'});};
  }
+ function close(){release()?.().catch(()=>{});}
  function fail(message){close();onError(message);}
  async function refresh(token){
   if(token!==generation||!ready)return;
@@ -24,7 +25,7 @@ export function createMarsNativeView({image,onState,onError,onInspectionError}){
  }
  async function flushCamera(){if(cameraSending)return;cameraSending=true;const token=generation;try{while(pendingCamera&&ready&&token===generation){const pose=pendingCamera;pendingCamera=null;await command('camera',pose);}}finally{cameraSending=false;}}
  async function flushGesture(){gestureTimer=null;if(gestureSending)return;gestureSending=true;const token=generation;try{const value=pendingGesture;pendingGesture={dx:0,dy:0,zoom:0};if(ready&&Object.values(value).some(Boolean))await command('view',value);}finally{gestureSending=false;if(token===generation&&Object.values(pendingGesture).some(Boolean))gestureTimer=setTimeout(()=>void flushGesture(),16);}}
- return {close,command,get ready(){return ready;},
+ return {release,close,command,get ready(){return ready;},
   get cameraBusy(){return cameraSending||pendingCamera!==null;},
   camera(pose){pendingCamera=pose;void flushCamera();},
   gesture(value){const bound=n=>Math.max(-.5,Math.min(.5,n));for(const k of ['dx','dy','zoom'])pendingGesture[k]=bound(pendingGesture[k]+(value[k]||0));if(!gestureSending&&!gestureTimer)gestureTimer=setTimeout(()=>void flushGesture(),16);},

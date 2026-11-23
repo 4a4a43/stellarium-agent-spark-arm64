@@ -70,7 +70,7 @@ export async function runInvestigation(request, { model, client, vision, native,
   };
   try {
   if (!model && !client) {
-    if(['real-photometry','galaxy','celestial','mechanical'].includes(request.demo))throw new Error('This investigation requires a local agent. Start with LOCAL_MODEL=qwen3:4b.');
+    if(['real-photometry','galaxy','celestial','mechanical'].includes(request.demo))throw new Error('This investigation requires a local agent. Start with LOCAL_MODEL=nemotron-bolt:latest.');
     const sequence = toolkit.mode==='astronomy-survey' ? ['inspect_survey','screen_survey','validate_survey','create_report'] : request.demo === 'astronomy' ? ['inspect_observations', 'search_transits', 'validate_transits', 'create_report'] : ['calculate_transfer', 'simulate_transfer', 'validate_transfer', 'create_report'];
     for (const name of sequence) { const output = await record(name, {}); if (output.error) throw new Error(output.error); }
   } else {

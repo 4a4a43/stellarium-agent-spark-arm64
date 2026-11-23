@@ -16,12 +16,13 @@ export function createFutureSkyUI(scenario){
  function draw(data){if(state.cancelled||state.returned)return;overlay.dataset.phase=data.phase||'motion';overlay.querySelector('small').textContent=cluster?(data.phase==='arrival'?'HYADES · ARRIVED AT TODAY':data.phase?'FINDING THE HYADES':'HYADES · CATALOG MOTION'): 'THE SKY IN '+yearsText+' YEARS';state.playing=data.playing;const complete=!data.error && data.elapsedYears>=years;const message=complete?'Simulation complete!':'';if(completion.textContent!==message)completion.textContent=message;const elapsed=Math.floor(data.elapsedYears||0);progress.value=elapsed;counter.textContent=elapsed?'+ '+elapsed.toLocaleString()+' years':'Today';year.textContent='Model year '+new Date(((data.julianDay??scenario.futureSky.startJd)-2440587.5)*86400000).getUTCFullYear().toLocaleString('en-US');play.textContent=elapsed>=years?'Replay journey':elapsed?'Continue journey':'Travel '+yearsText+' years';play.disabled=state.playing||state.investigating;pause.disabled=!state.playing;status.textContent=data.error?'Journey paused: '+data.error:state.playing?(cluster?'Watch the spacing between Hyades stars change.':'Watch the stars and constellation lines change.'):elapsed>=years?'Arrived. Compare Today and +'+yearsText+' years, or replay.':'Paused · '+elapsed.toLocaleString()+' years from the starting instant.';}
  async function poll(){if(state.cancelled||state.returned)return;try{draw(await request({action:'status'}));}catch(e){status.textContent=e.message;state.playing=false;}if(!state.cancelled)timer=setTimeout(poll,250);}
  async function action(body){if(working||state.cancelled)return;working=true;try{
-  document.dispatchEvent(new Event('celestial-scenario-changing'));const data=await request(body);
+  document.dispatchEvent(new Event('celestial-scenario-changing'));const data=await (state.pending=request(body));if(state.cancelled)return;
   if(body.action==='restore'){state.returned=true;state.playing=false;clearTimeout(timer);overlay.remove();for(const b of state.buttons)b.disabled=true;status.textContent='Returned to the starting sky and saved settings. Run the scenario again for another journey.';document.dispatchEvent(new CustomEvent('celestial-future-restored',{detail:data}));}
   else if(body.index!==undefined)draw(await request({action:'status'}));else draw(data);
  }catch(e){status.textContent=e.message;}finally{working=false;}}
  state.pause=()=>{if(!state.cancelled)void action({action:'pause'});};
  const detach=()=>{state.cancelled=true;state.playing=false;clearTimeout(timer);overlay.remove();};
+ state.detach=detach;
  state.stop=restore=>{detach();if(restore)void request({action:'restore'}).catch(()=>{});else void request({action:'pause'}).catch(()=>{});};
  play.addEventListener('click',()=>void action({action:'play'}));pause.addEventListener('click',state.pause);today.addEventListener('click',()=>void action(cluster?{action:'restore'}:{index:0}));future.addEventListener('click',()=>void action({index:1}));reset.addEventListener('click',()=>void action({action:'restore'}));
  controls.append(play,pause,today,future,reset);root.append(el('h3',scenario.title),status,controls,el('p',(cluster?'Five resolved Hyades stars':'Seven bright Big Dipper stars')+' · native catalog motion · '+yearsText+' Julian years (365.25 days each).','scenario-context'));
@@ -32,6 +33,7 @@ export function createFutureSkyUI(scenario){
   const leave=()=>{void fetch('/api/celestial/scenario',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({token:state.token,action:'restore'})}).catch(()=>{});};
   window.addEventListener('pagehide',leave);state.continuous=true;
   const cleanup=()=>{window.removeEventListener('pagehide',leave);lab();};
+  state.detach=()=>{cleanup();detach();};
   state.stop=restore=>{cleanup();stop(restore||!state.returned);};
   // Home owns the native pause, restore and default camera; only detach this client.
   state.dismissForHome=()=>{cleanup();detach();root.remove();};

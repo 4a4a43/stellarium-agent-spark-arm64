@@ -7,8 +7,8 @@ export function installLens(select,lens){
  const heading=el('header'),kicker=el('strong',`OPTICS LAB   /   ${String(lens.number).padStart(2,'0')}`),title=el('h2',lens.prompt);heading.append(kicker,title);
  const status=el('p');status.setAttribute('role','status');stage.append(heading,status);
  let pending,dispose,stopMotion;const ready='Choose Ask local agent to plan the lens and capture a real Stellarium reference.';
- function clear(){pending?.abort();dispose?.();dispose=null;stopMotion=null;stage.replaceChildren(heading,status);}
- function sync(){const active=select.value===lens.key;if(!active&&stage.hidden)return;clear();stage.hidden=!active;document.body.classList.toggle('lens-selected',active);if(active){by('prompt').value=title.textContent;by('celestial-example-help').textContent='Edit the lens question, then Ask. Mass is measured in units of 100 billion Suns.';status.textContent=ready;}}
+ function clear(){pending?.abort();pending=null;dispose?.();dispose=null;stopMotion=null;stage.replaceChildren(heading,status);}
+ function sync(){const active=select.value===lens.key;if(!active&&stage.hidden)return;clear();stage.hidden=!active;document.body.classList.toggle('lens-selected',active);if(active){by('prompt').value=title.textContent;by('celestial-example-help').textContent='Edit the lens question, then Ask. Mass is measured in units of 100 billion Suns.';status.textContent=ready;}else status.textContent='';}
  select.addEventListener('change',sync);document.addEventListener('celestial-home',sync);window.addEventListener('pagehide',clear);document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMotion?.();pending?.abort();}});
  for(const event of ['pointerdown','pointerup','click','dblclick','wheel'])stage.addEventListener(event,e=>e.stopPropagation());
  return async lock=>{clear();const controller=pending=new AbortController();lock(true);status.textContent='Planning locally and checking the Andromeda field…';const cancel=el('button','Cancel run');cancel.onclick=()=>controller.abort();stage.append(cancel);
@@ -38,5 +38,5 @@ export function installLens(select,lens){
  function save(blob,name){const url=URL.createObjectURL(blob),a=el('a');a.download=name;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);}
  for(const [name,fn] of [['JSON',()=>save(new Blob([JSON.stringify(record,null,2)]),'lens-run.json')],['CSV',()=>save(new Blob(['resolution,beta_arcsec,negative_arcsec,positive_arcsec,gpu_draw_read_ms\n'+benchmark.map(v=>[v.resolution,v.betaArcsec,...v.measured,v.gpuDrawAndReadMs].join(',')).join('\n')]),'lens-peaks.csv')],['PNG',()=>{if(mode.value==='native'){if(record.display?.captureAt)picture.querySelector('.lens-live').toBlob(b=>save(b,'M31-illustrative.png'));}else canvas.toBlob(b=>save(b,'lens-map.png'));} ]]){const btn=el('button','Export '+name);btn.onclick=fn;diagnostics.append(btn);}
  canvas.addEventListener('webglcontextlost',()=>{if(alive){clear();status.textContent='GPU context lost. Ask again; no software fallback.';}});draw();if(innerWidth<=900&&document.body.classList.contains('celestial-tools-open'))by('celestial-tools-close').click();
- }catch(e){clear();status.textContent=e.name==='AbortError'?'Run cancelled.':`Lens unavailable: ${e.message}`;}finally{pending=null;lock(false);}};
+ }catch(e){if(pending!==controller)return;clear();status.textContent=e.name==='AbortError'?'Run cancelled.':`Lens unavailable: ${e.message}`;}finally{if(pending===controller)pending=null;lock(false);}};
 }

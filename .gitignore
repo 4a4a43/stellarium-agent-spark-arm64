@@ -9,4 +9,7 @@ __pycache__/
 *.exe
 *.dll
 *.bin
+!datasets/mars/earth.bin
+!datasets/mars/mars.bin
+evaluations/
 *.fits

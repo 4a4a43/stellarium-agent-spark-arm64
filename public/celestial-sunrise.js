@@ -18,7 +18,8 @@ export function createSunriseUI(scenario){
  }
  async function poll(){if(state.cancelled||ended)return;const version=generation;if(!working&&!state.investigating)try{const value=await request({action:'status'});if(version===generation&&!state.cancelled)draw(value);}catch(e){if(!state.cancelled&&version===generation)status.textContent=e.message;}if(!state.cancelled&&!ended&&version===generation)timer=setTimeout(poll,400);}
  state.pause=()=>void action({action:'pause'});
- state.stop=restore=>{state.cancelled=true;state.playing=false;clearTimeout(timer);overlay.remove();void Promise.resolve(state.pending).catch(()=>{}).then(()=>request({action:restore?'restore':'pause'})).catch(()=>{});};
+ state.detach=()=>{state.cancelled=true;state.playing=false;clearTimeout(timer);overlay.remove();};
+ state.stop=restore=>{state.detach();void Promise.resolve(state.pending).catch(()=>{}).then(()=>request({action:restore?'restore':'pause'})).catch(()=>{});};
  play.addEventListener('click',()=>void action({action:'play'}));pause.addEventListener('click',state.pause);reset.addEventListener('click',()=>void action({action:'restore'}));
  for(const frame of scenario.frames){const b=el('button',frame.label);b.addEventListener('click',()=>void action({index:frame.index}));samples.append(b);state.buttons.push(b);}for(const b of state.buttons)b.type='button';
  controls.append(play,pause,reset);root.append(el('h3',scenario.title),el('p','Selected Earth observer · '+data.referenceDateBasis,'scenario-context'),status,controls,samples,el('p','Today’s computer calendar date → the same calendar date next year. Azimuth 90° is east; smaller values are farther north. The animation compares different mornings, not one continuous sunrise.'));

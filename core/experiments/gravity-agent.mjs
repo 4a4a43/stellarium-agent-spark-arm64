@@ -2,8 +2,8 @@ import {ollamaClient} from '../inference/ollama.mjs';
 import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
 import {targetMeasurement} from '../celestial/science.mjs';
 
-export const MODEL='nemotron-bolt:latest';
-export const CHECKPOINT='a7c71809405a8d04083dbad04b585c6d72332ec416612be353557f24949f547a';
+import {MODEL,CHECKPOINT} from '../inference/checkpoint.mjs';
+export {MODEL,CHECKPOINT};
 const schema=objectSchema({massMultiplier:{type:'number',minimum:0.25,maximum:4}});
 const tool={type:'function',function:{name:'plan_gravity',description:'Set hypothetical Jupiter mass in multiples of its real mass.',parameters:schema}};
 

@@ -25,6 +25,9 @@ export function sunriseSampleAt(samples,fraction){
 }
 export async function prepareSunriseYear(plan,context,native,signal,{waitForUpdate=()=>delay(80,undefined,{signal})}={}){
  const span=sunriseSpan(context.sunriseDate??context.utc,context.observer.latitude),samples=[];
+ // In the managed Windows demo, restore only our own private-desktop window
+ // before sampling. Do not depend on a stale-position retry to trigger recovery.
+ if(process.platform==='win32'&&process.env.CELESTIAL_REQUIRE_OWNED==='1')await native.ensureSunriseDrawable(signal);
  const signature=info=>[info.dec,info['altitude-geometric'],info['azimuth-geometric']].join('|');
  let previous=signature(await native.catalogInfo('Sun',signal)),previousEpoch=(await native.status(signal)).time.jday;
  async function sampleSun(time){

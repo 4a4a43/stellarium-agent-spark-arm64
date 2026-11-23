@@ -35,6 +35,8 @@ export function initCelestialApplication(){
   const option=element('option',null,`${entry.number} · ${entry.title}${entry.onHold?' — on hold':entry.implemented?'':' — not implemented'}`);
   option.value=entry.key;option.disabled=entry.onHold||!entry.implemented;select.append(option);
  }
+ // Moving live option nodes can select Reveal even on a fresh page.
+ select.value='';$('prompt').value='';
  select.setAttribute('aria-describedby','celestial-example-help');
  picker.append(select.labels[0],select,$('celestial-example-help'));
  query.querySelector('.celestial-query-row').before(picker);

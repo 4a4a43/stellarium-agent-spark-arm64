@@ -10,11 +10,20 @@ export function dismissScenarioForHome(){if(active?.dismissForHome){active.dismi
 export function pauseScenario(){if(active?.continuous||active?.future){active.pause();return;}if(active){active.epoch++;active.playing=false;active.play.textContent='Play scenes';active.play.setAttribute('aria-pressed','false');}}
 export function scenarioInvestigating(value){if(!active)return;if(value)pauseScenario();active.investigating=value;for(const button of active.buttons||[])button.disabled=value||Boolean(active.pending);}
 export const scenarioBusy=()=>Boolean(active&&(active.playing||active.pending));
+// Detach synchronously; the caller owns awaiting (and retrying) this token's restore.
+export function releaseScenario({home=false}={}){
+ const old=active;if(!old)return;active=null;
+ old.playing=false;old.cancelled=true;old.detach?.();
+ return async()=>{await Promise.resolve(old.pending).catch(()=>{});
+  if(home)return; // Home pauses/restores the current host session, not a stale token.
+  const r=await fetch('/api/celestial/scenario',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:old.token,action:'restore'})});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'Starting sky could not be restored.');return data;};
+}
 export function stopScenario(restore=false){
  const old=active;if(!old)return;if(old.future||old.continuous){active=null;old.stop(restore);return;}old.playing=false;old.cancelled=true;active=null;
  if(restore)void Promise.resolve(old.pending).catch(()=>{}).then(()=>fetch('/api/celestial/scenario',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:old.token,action:'restore'})})).catch(()=>{});
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){if(active.continuous){active.pause();return;}active.epoch++;active.playing=false;active.play.textContent='Play scenes';active.play.setAttribute('aria-pressed','false');}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){if(active.continuous||active.future){active.pause();return;}active.epoch++;active.playing=false;active.play.textContent='Play scenes';active.play.setAttribute('aria-pressed','false');}});
 export function renderScenario(scenario){
  stopScenario();if(scenario.id==='sunrise-year'){const ui=createSunriseUI(scenario);active=ui.state;return ui.root;}if(scenario.satellitePlayback){const ui=createSatelliteUI(scenario);active=ui.state;return ui.root;}if(scenario.futureSky){const ui=createFutureSkyUI(scenario);active=ui.state;return ui.root;}const root=el('section',undefined,'celestial-scenario');root.setAttribute('aria-label','Prepared STEM scenario');
  const title=el('h3',scenario.title),intro=el('p','Actual native scenes · simulated time · no model call per playback step','scenario-context'),status=el('p',undefined,'scenario-scene-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');

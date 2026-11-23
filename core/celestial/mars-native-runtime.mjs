@@ -138,6 +138,7 @@ export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),inter
 }
 
 async function launchNativeMission(route,size,signal){
+ if(process.platform!=='win32'||process.arch!=='x64')throw Error('Owned native Mars renderer not integrated on this platform.');
  const catalog=nativeMarsCatalog('',route,{cameras:true}),secret=credential();if(!secret)throw Error('Start the local planetarium before opening the native mission.');
  const headers={Authorization:'Basic '+Buffer.from(':'+secret).toString('base64')};let zoom,child,startedAt,stopping=false,stopped,wire=Promise.resolve();
  const stop=()=>stopped??=(async()=>{stopping=true;await zoom?.stop();if(child&&child.exitCode===null){const done=new Promise(resolve=>child.once('exit',resolve));child.kill();await Promise.race([done,delay(3000)]);}})();
