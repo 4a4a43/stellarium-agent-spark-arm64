@@ -1,3 +1,4 @@
+import {journalRun} from './investigation-journal.js';
 import {createMarsPlot} from './mars-plot.js';
 import {createMissionClock,missionTelemetry,MISSION_PLAYBACK_MS} from './mars-playback.js';
 import {createMarsNativeView} from './celestial-mars-native.js';
@@ -5,7 +6,7 @@ import {initMarsSurface} from './mars-surface.js';
 import {organizedObjectInfo} from './celestial-inspector.js';
 const $=id=>document.getElementById(id);
 export function createCelestialMars({onClose}){
- let autoOpen=false,player=null,plot=null,report=null,busy=false,nativeMode=false,nativeOpening=false,seekTimer=null,arrived=false,cameraPose={azimuth:0,elevation:1,fov:5};const reduced=matchMedia('(prefers-reduced-motion: reduce)'),view=$('celestial-mars-view'),details=$('celestial-mars-details'),viewport=document.querySelector('.celestial-viewport');
+ let journal,autoOpen=false,player=null,plot=null,report=null,busy=false,nativeMode=false,nativeOpening=false,seekTimer=null,arrived=false,cameraPose={azimuth:0,elevation:1,fov:5};const reduced=matchMedia('(prefers-reduced-motion: reduce)'),view=$('celestial-mars-view'),details=$('celestial-mars-details'),viewport=document.querySelector('.celestial-viewport');
  // Keep the rendered scene in the shared viewport; controls must not shrink it.
  const missionControls=document.createElement('section');
  missionControls.id='celestial-mars-controls-panel';missionControls.hidden=true;
@@ -25,7 +26,7 @@ export function createCelestialMars({onClose}){
  function clearArrival(){arrived=false;$('celestial-mars-arrival').hidden=true;}
  function arrival(complete){
   if(!complete||arrived)return;arrived=true;
-  const route=report.route;
+  const route=report.route;journal?.end('mars-transfer',route.days);
   const date=$('celestial-mars-arrival-date');
   date.dateTime=route.arrivalUtc;
   date.textContent=new Date(route.arrivalUtc).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'});
@@ -104,8 +105,8 @@ export function createCelestialMars({onClose}){
  function update({fraction,playing,cinematic}){
   const frame=plot.update(fraction);if(!frame)return;
   updateDashboard(fraction,playing,cinematic);
-  if(fraction<1&&arrived)clearArrival();
-  const complete=fraction===1&&!playing;arrival(complete);$('celestial-mars-phase').classList.toggle('mission-arrived',complete);
+  if(fraction<1&&arrived){journal?.replay();clearArrival();}
+  journal?.playback(playing);const complete=fraction===1&&!playing;arrival(complete);$('celestial-mars-phase').classList.toggle('mission-arrived',complete);
   $('celestial-mars-timeline').value=String(frame.days);$('celestial-mars-day').textContent=`Day ${frame.days.toFixed(1)} of ${report.route.days}`;
   $('celestial-mars-date').textContent=new Date(Date.parse(report.route.departureUtc)+frame.days*86400000).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
   const intro=cinematic?.enabled&&['earth','pullback','reframe'].includes(cinematic.phase),moving=playing||intro&&cinematic.running;
@@ -125,7 +126,7 @@ export function createCelestialMars({onClose}){
  $('mars-orbit-left').addEventListener('click',()=>setCamera(-1,0));$('mars-orbit-right').addEventListener('click',()=>setCamera(1,0));$('mars-tilt-up').addEventListener('click',()=>setCamera(0,1));$('mars-tilt-down').addEventListener('click',()=>setCamera(0,-1));$('mars-camera-reset').addEventListener('click',resetCamera);
  $('mars-zoom-in').addEventListener('click',()=>native.gesture({dx:0,dy:0,zoom:-.25}));$('mars-zoom-out').addEventListener('click',()=>native.gesture({dx:0,dy:0,zoom:.25}));$('mars-enhanced-stars').addEventListener('change',()=>void native.command('stars',{enhanced:$('mars-enhanced-stars').checked}));
  $('celestial-mars-diagram').addEventListener('click',diagram);$('celestial-mars-native').addEventListener('click',()=>void openNative());
- $('celestial-mars-play').addEventListener('click',()=>{if(!busy){if(nativeMode)void native.command(Number($('celestial-mars-timeline').value)===report.route.days&&!reduced.matches?'tour':'play');else player?.play();}});$('celestial-mars-pause').addEventListener('click',pause);$('celestial-mars-replay').addEventListener('click',()=>{if(!busy){if(nativeMode)void native.command(reduced.matches?'replay':'tour');else player?.replay();}});
+ $('celestial-mars-play').addEventListener('click',()=>{if(!busy){if(nativeMode)void native.command(Number($('celestial-mars-timeline').value)===report.route.days&&!reduced.matches?'tour':'play');else player?.play();}});$('celestial-mars-pause').addEventListener('click',pause);$('celestial-mars-replay').addEventListener('click',()=>{if(!busy){journal?.replay();if(nativeMode)void native.command(reduced.matches?'replay':'tour');else player?.replay();}});
  $('celestial-mars-timeline').addEventListener('input',()=>{if(!busy&&report){const fraction=Number($('celestial-mars-timeline').value)/report.route.days;if(nativeMode){clearTimeout(seekTimer);seekTimer=setTimeout(()=>void native.command('seek',{fraction}),100);}else player?.seek(fraction);}});
  const controls=['celestial-mars-play','celestial-mars-pause','celestial-mars-replay','celestial-mars-timeline','celestial-mars-return','celestial-mars-diagram','celestial-mars-native'];
  new ResizeObserver(()=>{if(nativeMode)native.resize(nativeSize());}).observe($('celestial-mars-native-stage'));
@@ -137,11 +138,11 @@ export function createCelestialMars({onClose}){
  return {get active(){return report!==null;},release:native.release,pause,explain,close,clear,
   running(value){busy=value;if(value){surface.clear();pause();}unlock();if(!value&&autoOpen){autoOpen=false;void openNative();}},
   show(value){
-   dispose();report=value;view.hidden=false;missionControls.hidden=false;details.hidden=false;viewport.classList.add('mars-active');$('data-badge').textContent='MISSION SIMULATION';$('plot-title').textContent='Mars mission workspace';$('celestial-connection').textContent='Local mission simulation · Sun-centered · native sky preserved';$('celestial-mars-answers').replaceChildren();
+   dispose();journal=journalRun();report=value;view.hidden=false;missionControls.hidden=false;details.hidden=false;viewport.classList.add('mars-active');$('data-badge').textContent='MISSION SIMULATION';$('plot-title').textContent='Mars mission workspace';$('celestial-connection').textContent='Local mission simulation · Sun-centered · native sky preserved';$('celestial-mars-answers').replaceChildren();
    const route=report.route;$('celestial-mars-timeline').max=String(route.days);$('celestial-mars-timeline').value='0';$('celestial-mars-timeline').disabled=busy;
    $('celestial-mars-summary').textContent=`Search from ${route.anchorUtc.slice(0,10)} · ${route.days}-day flight · ${route.counts.solved.toLocaleString()} eligible prograde candidates · ${route.departureUtc.slice(0,10)} → ${route.arrivalUtc.slice(0,10)} (approximate UTC dates)`;
    $('celestial-mars-boundary').hidden=!route.boundaryWinner;$('celestial-mars-boundary').textContent='The selected route touches a search boundary. Earlier departures or different flight-duration limits could change the result.';
-   $('celestial-mars-explanation').replaceChildren(...report.answer.paragraphs.map(p=>el('p',p)),el('p',route.notice));
+   $('celestial-mars-explanation').replaceChildren(...(journal?[]:[...report.answer.paragraphs,route.notice].map(p=>el('p',p))));
    const checks=$('celestial-mars-checks');checks.replaceChildren();
    for(const [label,value]of [['Numerical endpoint miss',route.validation.endpointMissKm.toFixed(4)+' km'],['Step-halving difference',route.validation.stepHalvingDifferenceKm.toFixed(4)+' km'],['Selection score',route.scoreKmS.toFixed(4)+' km/s (excess-speed sum)'],['Departure C3',route.c3Km2S2.toFixed(4)+' km²/s²'],['Branch attempts',route.counts.attempted.toLocaleString()],['Source',route.ephemeris.source+' · '+route.ephemeris.frame+' · TDB']]){const row=el('div');row.append(el('dt',label),el('dd',value));checks.append(row);}
    mode(false);plot=createMarsPlot($('celestial-mars-plot'),route,{animated:true});player=createMissionClock({onUpdate:update});player.seek(0);unlock();

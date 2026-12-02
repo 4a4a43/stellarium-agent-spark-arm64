@@ -1,3 +1,6 @@
+import {isolateStageGestures} from './celestial-controls.js';
+import {basicCommands} from './basic-commands.js';
+import {mountJournal} from './investigation-journal.js';
 // An alternate shell around the existing controls and native viewer, not another agent/runtime.
 import {installLens} from './lensing-lab.js';
 export const isCelestialApplication=(globalThis.location?.pathname||'').replace(/\/$/,'')==='/celestial-app';
@@ -40,6 +43,19 @@ export function initCelestialApplication(){
  select.setAttribute('aria-describedby','celestial-example-help');
  picker.append(select.labels[0],select,$('celestial-example-help'));
  query.querySelector('.celestial-query-row').before(picker);
+ const command=element('select'), label=element('label',null,'Basic Stellarium commands');
+ command.id='celestial-command';label.htmlFor=command.id;
+ command.append(new Option('Choose a command to edit…',''),...basicCommands.map(text=>new Option(text,text)));
+ const commands=element('div','celestial-app-scenario-picker');commands.append(label,command);picker.after(commands);
+ const help=$('celestial-example-help'),defaultHelp=help.textContent;
+ command.addEventListener('change',()=>{
+  const text=command.value;if(!text)return;
+  select.value='';select.dispatchEvent(new CustomEvent('change',{detail:'command-draft'}));
+  help.textContent=defaultHelp;$('prompt').value=text;$('prompt').dispatchEvent(new Event('input'));
+ });
+ select.addEventListener('change',e=>{if(e.detail!=='command-draft')command.value='';});
+ document.addEventListener('celestial-home',()=>{command.value='';});
+ mountJournal(content);
  const scenarios=group('Investigations & observing context',$('celestial-controls'),$('celestial-question-help'));
  scenarios.id='celestial-app-investigations';
  const welcome=element('p','celestial-app-welcome','Ask a question or choose an investigation to begin.');content.append(welcome,$('celestial-results'),$('celestial-export'));
@@ -51,11 +67,10 @@ export function initCelestialApplication(){
  const sync=()=>{const state=$('status').textContent.trim().toUpperCase();$('celestial-agent-status').dataset.state=state.toLowerCase();mission.hidden=[$('mars-launch-options'),$('celestial-mars-controls-panel'),$('celestial-mars-details')].every(n=>n.hidden);welcome.hidden=!$('celestial-results').hidden||!mission.hidden||state==='RUNNING';};
  const observer=new MutationObserver(sync);for(const id of ['mars-launch-options','celestial-mars-controls-panel','celestial-mars-details','celestial-results'])observer.observe($(id),{attributes:true,attributeFilter:['hidden']});observer.observe($('status'),{childList:true,subtree:true,characterData:true});sync();
 
- const bar=element('header','celestial-app-bar nv-light');bar.id='celestial-app-bar';
- const brand=element('a','celestial-app-brand');brand.href='/';brand.setAttribute('aria-label','Return to Discovery Engine');
- const logo=element('img');logo.src='/nvidia-logo.svg';logo.alt='NVIDIA';logo.width=90;logo.height=17;brand.append(logo);
- const title=element('h1',null,'Celestial Explorer'),actions=element('div','celestial-app-actions');
- actions.append($('device-summary'),$('celestial-home'),$('celestial-expand'),$('celestial-tools-toggle'));bar.append(brand,title,actions);document.querySelector('.shell').before(bar);
+ const footer=element('footer','celestial-app-footer');footer.id='celestial-app-footer';
+ const toggle=$('celestial-tools-toggle');
+ footer.append($('device-summary'),$('celestial-home'),$('celestial-expand'),toggle);panel.append(footer);
+ if(toggle.getAttribute('aria-expanded')==='false')document.body.append(toggle);
  const status=element('div','celestial-app-status');status.setAttribute('aria-label','Planetarium status');status.append($('celestial-connection'),$('celestial-mouse-help'),$('celestial-start'));$('celestial-workspace').append(status);
  $('celestial-question-slot').querySelector('label').textContent='Ask your local agent';
  $('prompt').rows=4;$('prompt').setAttribute('aria-label','Research question for the local astronomy agent');
@@ -204,7 +219,7 @@ function installGravity(select){
  const stage=element('section','orbit-stage');stage.setAttribute('aria-label','Computed simulation viewport');
  const viewport=document.querySelector('.celestial-viewport');viewport.append(stage);document.querySelector('.celestial-app-sidecar-content').prepend(panel);panel.hidden=stage.hidden=true;
  let dispose=null;function resetStage(text){dispose?.();dispose=null;stage.replaceChildren(element('strong',null,'COMPUTED SIMULATION  /  07'),element('h2',null,'Jupiter’s gravity playground'),element('p',null,text));}
- for(const event of ['pointerdown','pointerup','click','dblclick','wheel'])stage.addEventListener(event,e=>e.stopPropagation());
+ isolateStageGestures(stage);
  const controls=element('div','gravity-inputs'),preset=element('select'),seed=element('input');
  for(const value of ['small','medium'])preset.append(new Option(value,value));seed.type='number';seed.min='0';seed.max='2147483647';seed.step='1';seed.value='1';seed.required=true;
  for(const [text,input] of [['Workload',preset],['Reproducibility seed',seed]]){const label=element('label',null,text);label.append(input);controls.append(label);}

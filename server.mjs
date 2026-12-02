@@ -1,3 +1,4 @@
+import {toolStep} from './public/investigation-journal.js';
 import {loadRealObservations,REAL_OBSERVATION_ID} from './core/astronomy/real-observations.mjs';
 import {isExplainQuestion} from './core/celestial/explain-intent.mjs';
 import {initializeSky,validateViewportSize} from './core/celestial/presentation.mjs';
@@ -44,6 +45,7 @@ import {createNativeMarsService,validateMarsNativeOwner,validateMarsNativeContro
 
 const port = Number(process.env.PORT || 3000);
 const files = { '/celestial-scenarios.js':['../datasets/celestial/scenarios.mjs','text/javascript'], '/celestial-scenario-player.js':['celestial-scenario-player.js','text/javascript'], '/celestial-studies.js':['celestial-studies.js','text/javascript'], '/celestial-hover.js':['celestial-hover.js','text/javascript'], '/celestial-inspector.js':['celestial-inspector.js','text/javascript'], '/celestial-stream.js':['celestial-stream.js','text/javascript'], '/celestial-controls.js':['celestial-controls.js','text/javascript'], '/celestial-clock.js':['celestial-clock.js','text/javascript'], '/celestial.js':['celestial.js','text/javascript'], '/galaxy-detail.js':['galaxy-detail.js','text/javascript'], '/': ['index.html', 'text/html'], '/survey.js':['survey.js','text/javascript'], '/app.js': ['app.js', 'text/javascript'], '/galaxy.js':['galaxy.js','text/javascript'], '/galaxy-animation.js':['galaxy-animation.js','text/javascript'], '/transit-player.js':['transit-player.js','text/javascript'], '/style.css': ['style.css', 'text/css'] };
+files['/investigation-journal.js']=['investigation-journal.js','text/javascript'];
 files['/cloud-cost.js']=['../core/usage/cloud-cost.mjs','text/javascript'];
 files['/survey-cost.js']=['survey-cost.js','text/javascript'];
 files['/local-cost.js']=['local-cost.js','text/javascript'];
@@ -76,6 +78,7 @@ files['/nvidia-logo.svg']=['nvidia-logo.svg','image/svg+xml'];
 const model = process.env.LOCAL_MODEL;
 files['/celestial-app']=['index.html','text/html'];
 files['/celestial-app/']=['index.html','text/html'];
+files['/basic-commands.js']=['basic-commands.js','text/javascript'];
 files['/celestial-app-shell.js']=['celestial-app-shell.js','text/javascript'];
 for(const file of ['lensing-map.js','lensing-lab.js','lensing-live.js'])files['/'+file]=[file,'text/javascript'];
 files['/celestial-app.css']=['celestial-app.css','text/css'];
@@ -84,6 +87,7 @@ const deviceInfo=createDeviceInfo();
 let marsCalculating=false;
 const nativeMars=createNativeMarsService();let marsMissionSession=null,nativeMarsStream=false;
 let abandonedCelestialRun=false;
+let latestJournal=null;
 let running = false;let scenarioSession=null;let studySession=null;let surveyProgress=null;let mechanicalProgress=null;
 let viewTask=null,streamActive=false,clockMode='live',previewDuringRun=false;
 let lensKey,lensDrain;
@@ -370,6 +374,7 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/status') {
       res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ mode: model ? `Local model · ${model}` : 'Deterministic controller', local: true, observationSamplesPerKind:SAMPLE_COUNT })); return;
     }
+    if(req.method==='GET'&&url.pathname==='/api/celestial/journal'){res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(latestJournal?.id===url.searchParams.get('id')?latestJournal.events:[]));return;}
     if (req.method === 'POST' && url.pathname === '/api/run') {
       const body = await readJsonBody(req);
       if (!['astronomy', 'orbital', 'galaxy','celestial'].includes(body.demo)) throw new Error('Choose a valid demo.');
@@ -396,6 +401,10 @@ export const server = http.createServer(async (req, res) => {
 
       if(body.demo==='astronomy'&&body.dataset==='survey'&&body.progressId!==undefined&&(!/^[0-9a-f-]{36}$/i.test(body.progressId)||typeof body.progressId!=='string'))throw Error('Invalid survey progress ID.');
       if (running) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Another investigation is running. Try again after it finishes.' })); return; }
+      const journal=body.demo==='celestial'&&typeof body.journalId==='string'&&/^[a-f0-9-]{36}$/i.test(body.journalId)?{id:body.journalId,events:[],seq:0}:null;
+      const kind=journal?scenarioId(body):null;
+      const recordStep=(tool,status)=>{if(!journal||!toolStep(tool,status,kind))return;journal.events.push({seq:++journal.seq,tool,status,kind});if(journal.events.length>32)journal.events.shift();};
+      if(journal)latestJournal=journal;
       const marsRunController=marsMission?new AbortController():null;
       const disconnected=()=>{if(!res.writableEnded){abandonedCelestialRun=true;marsRunController?.abort();}};
       if(body.demo==='celestial')res.once('close',disconnected);
@@ -425,7 +434,7 @@ export const server = http.createServer(async (req, res) => {
           hasPlayback:Boolean(editSession.plan)
         }:null;
         investigation=await runInvestigation(body,{
-          ...(clusterStart?{native:Object.assign(stellariumAdapter(),{clusterStart})}:{}),model,onSurveyProgress,sceneContext,signal:marsRunController?.signal,
+          ...(clusterStart?{native:Object.assign(stellariumAdapter(),{clusterStart})}:{}),model,onSurveyProgress,sceneContext,...(journal?{onJournalAction:recordStep,onToolEvent:e=>recordStep(e.tool,e.status)}:{}),signal:marsRunController?.signal,
           onPreviewChange:visible=>{previewDuringRun=visible===true;},
           onSceneChange:change=>{
             if(!editSession)return;
@@ -452,7 +461,7 @@ export const server = http.createServer(async (req, res) => {
         }
         if(body.demo==='celestial'){
           if(!preserveSky){
-            const live=!editSession&&body.timeMode==='live'&&!investigation.result.scenario&&!investigation.result.study&&!investigation.events.some(e=>e.tool==='set_time'&&e.status==='ok');
+            const live=investigation.result.mission==='reset-view'||!editSession&&body.timeMode==='live'&&!investigation.result.scenario&&!investigation.result.study&&!investigation.events.some(e=>e.tool==='set_time'&&e.status==='ok');
             if(live)await stellariumAdapter().computerTime();
             clockMode=live?'live':'simulation';
           }
@@ -474,6 +483,7 @@ export const server = http.createServer(async (req, res) => {
         investigation.result.nativeMissionId=marsMissionSession.id;
       }
       res.setHeader('Content-Type', 'application/json');
+      if(journal)investigation.journal=journal.events;
       res.end(JSON.stringify(investigation)); return;
     }
     const file = files[url.pathname];

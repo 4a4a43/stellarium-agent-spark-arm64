@@ -167,7 +167,8 @@ export function createPlanetariumTools(request,{native=stellariumAdapter(),signa
       for(const desired of requested)if(Object.hasOwn(desired,'value')&&!controlEqual(desired.value,properties[desired.id]?.value))throw Error('A requested control is still incomplete: '+desired.id+' must be '+JSON.stringify(desired.value)+'. Use set_setting for this exact property, then validate again.');
       for(const record of records.values()){
         const fresh=await native.catalogInfo(record.name,signal);for(const key of Object.keys(record.facts)){
-          if(['ambientLum','ambientInt','altitude','azimuth','vmage','airmass','rise','set','transit','rise-dhr','set-dhr','transit-dhr'].includes(key))continue;
+          // Native central meridian and subobserver latitude vary with rotation, not catalog identity.
+          if(['central_l','central_b','ambientLum','ambientInt','altitude','azimuth','vmage','airmass','rise','set','transit','rise-dhr','set-dhr','transit-dhr'].includes(key))continue;
           const old=record.facts[key],value=fresh[key];if(typeof old==='number'&&typeof value==='number'){if(Math.abs(old-value)>1e-5*Math.max(1,Math.abs(old)))throw Error('Catalog evidence changed for '+record.name+': '+key);}else if(old!==value)throw Error('Catalog evidence changed for '+record.name+': '+key);
         }
       }

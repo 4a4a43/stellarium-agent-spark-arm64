@@ -1,4 +1,9 @@
 import {createObjectHover} from './celestial-hover.js';
+// Experiment overlays own their gestures; leave default actions and sibling listeners intact.
+const stopAtStage=event=>event.stopPropagation();
+export function isolateStageGestures(stage){
+  for(const type of ['pointerdown','pointerup','click','dblclick','wheel'])stage.addEventListener(type,stopAtStage);
+}
 // Manual camera controls only; observing context and validated reports stay intact.
 export function initSkyControls({enabled,changed,error,picked}){
   const image=document.getElementById('celestial-frame');

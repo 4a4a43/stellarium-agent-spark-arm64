@@ -39,7 +39,8 @@ export const VIEW_CONTROLS=[
   ['StelSkyDrawer.flagStarTwinkle','star twinkling (requires atmosphere)',/\b(?:star\s+)?twinkling\b|\bstar\s+twinkle\b|\bscintillation\b/gi]
 
 ];
-const normalize=prompt=>prompt.replace(/’/g,"'").replace(/\b(?:get rid of|take away)\b/gi,'hide').replace(/\bbring back\b/gi,'show').replace(/\b(?:i(?:'d| would) like to see|i want to see)\b/gi,'show');
+// Carry the noun across coordinated switch lists, but not into another clause.
+const normalize=prompt=>prompt.replace(/\bconstellations\b/gi,'constellation lines').replace(/\b(constellation (?:lines|boundaries)|celestial artwork including its boundaries)(,?\s+(?:and\s+)?boundaries)?(,?\s+and\s+)labels\b/gi,'$1$2$3constellation labels').replace(/’/g,"'").replace(/\b(?:get rid of|take away)\b/gi,'hide').replace(/\bbring back\b/gi,'show').replace(/\b(?:i(?:'d| would) like to see|i want to see)\b/gi,'show');
 const direction=word=>/^(?:on|enable|enabled|activate|show|display|restore|reveal|add|visible)$/i.test(word);
 export function viewRequests(prompt=''){
   prompt=normalize(prompt);const result=[];

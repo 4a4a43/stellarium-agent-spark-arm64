@@ -15,13 +15,14 @@ function packet(sequence){const bytes=new Uint8Array(16+jpeg.length),v=new DataV
 let conflict=false,serial=0,phase={},failNext=false,restoreFailure=false;const asks=()=>events.filter(e=>e.kind==='ask');
 window.fetch=async(url,opts={})=>{if(!String(url).startsWith('/api/'))return originalFetch(url,opts);
  const body=JSON.parse(opts.body||'{}'),signal=opts.signal,reply=(data,status=200)=>Response.json(data,{status});
+ if(url.startsWith('/api/celestial/journal?'))return reply([{seq:1,tool:'read_state',status:'started',detail:'SECRET'}]);
  if(url==='/api/run'||url==='/api/experiments/lensing'){
   const id=url.endsWith('lensing')?keys[5]:body.scenario||(/Mars/i.test(body.prompt)?keys[2]:'unknown'),token=id+'-'+(++serial);events.push({kind:'ask',id,token,prompt:body.prompt,scenarioToken:body.scenarioToken});signal?.addEventListener('abort',()=>events.push({kind:'abort',token}),{once:true});
   if(slots.ask){const gate=slots.ask;delete slots.ask;await gate;/* deliberately deliver late success even after abort */}else signal?.throwIfAborted();if(failNext){failNext=false;return reply({error:'injected run failure'},503);}
   if(id===keys[5])return reply({inputs:{mass:1,alignment:.4,resolution:256},seed:2,trace:[],context:{},liveKey:token});
   const utc='2026-11-23T00:00:00Z',frames=[0,1].map(index=>({label:'Scene '+index,caption:'Fixture scene '+index,index}));
-  const scenario={id,playbackId:token,title:token,frames,view:{utc},explanations:[],measurements:[]};if([keys[1],keys[4]].includes(id))scenario.futureSky={years:190000,startJd:2460000};if(id===keys[3])scenario.sunriseYear={startDate:utc.slice(0,10),samples:[{utc,azimuthDeg:90}]};
-  return reply({result:id===keys[2]?{mission:id,route:fixtureRoute,nativeMissionId:token,answer:{paragraphs:[]}}:{scenario,context:{observer:{name:'Fixture'},utc},displayClock:{mode:'live'},targets:[]},trace:[[token,'Fixture']],elapsed:1,planner:{source:'Fixture planner'},metrics:{calls:1}});
+  const scenario={...(id==='reveal'?{activeIndex:1}:{}),id,playbackId:token,title:token,frames,view:{utc},explanations:[`Teaching for ${id}.`],limitations:[`Limits for ${id}.`],measurements:[]};if([keys[1],keys[4]].includes(id))scenario.futureSky={years:190000,startJd:2460000};if(id===keys[3])scenario.sunriseYear={startDate:utc.slice(0,10),samples:[{utc,azimuthDeg:90}]};
+  return reply({journal:[{seq:2,tool:'create_report',status:'ok'}],result:id===keys[2]?{validation:{valid:true},mission:id,route:fixtureRoute,nativeMissionId:token,answer:{paragraphs:[`Teaching for ${id}.`],sources:[]}}:{validation:{valid:true},scenario,answer:{paragraphs:[...scenario.explanations,...scenario.limitations],sources:[]},context:{observer:{name:'Fixture'},utc},displayClock:{mode:'live'},targets:[]},trace:[[token,'Fixture']],elapsed:1,planner:{source:'Fixture planner'},metrics:{calls:1}});
  }
  if(url.includes('/mars-native/stream')||url.endsWith('/lensing/live')){const token=opts.headers?.['X-Lens-Run']||new URL(url,location.origin).searchParams.get('missionId');events.push({kind:'stream',token});return new Response(new ReadableStream({start(c){let seq=1;c.enqueue(packet(seq++));const interval=setInterval(()=>c.enqueue(packet(seq++)),90);signal.addEventListener('abort',()=>{clearInterval(interval);events.push({kind:'stream-end',token});c.close();},{once:true});}}));}
  if(url.includes('/mars-native/')||url.endsWith('/scenario')){const token=body.token||body.missionId||new URL(url,location.origin).searchParams.get('missionId'),action=body.action|| (body.index!==undefined?'index':'status');events.push({kind:action,token});if(['restore','close'].includes(action)){if(slots.restore)await slots.restore;if(restoreFailure){restoreFailure=false;return reply({error:'injected restore failure'},503);}events.push({kind:'released',token});}
@@ -44,6 +45,57 @@ async function playback(id,state,token){
  else {const play=buttons()[0];play.click();await until(()=>events.some(e=>e.token===token&&e.kind==='play'),'play issued');await until(()=>!button(/^Pause$/).disabled&&/Watch the|Comparing sunrise/.test(q('#celestial-results').textContent),'play acknowledged');if(complete){button(id===keys[3]?/^Scene 1$/:/^\+/).click();await until(()=>id===keys[3]?q('.sunrise-overlay progress').value===1:q('.future-sky-completion').textContent==='Simulation complete!','endpoint');}else if(paused){button(/^Pause$/).click();await until(()=>events.some(e=>e.token===token&&e.kind==='pause')&&!phase[token].playing,'pause issued');}else await until(()=>phase[token].playing&&play.disabled,'playing');}
 }
 async function exercise(){await import('/app.js');const mode=new URLSearchParams(location.search).get('mode'),opts=[...picker().options];check(opts.slice(1,7).every((o,i)=>o.value===keys[i]&&!o.disabled)&&opts.slice(7).length===4&&opts.slice(7).every(o=>o.disabled)&&opts[7].text.includes('on hold'),'picker gates');
+ if(mode==='shell'){
+  const cmd=q('#celestial-command'),prompt=q('#prompt'),foot=q('#celestial-app-footer');
+  check(cmd.options.length===19,'expected placeholder and 18 command drafts');
+  for(const o of [...cmd.options].slice(1)){cmd.value=o.value;cmd.dispatchEvent(new Event('change'));check(prompt.value===o.value&&!prompt.disabled,'editable command');}
+  check(!asks().length,'unexpected Ask');check(foot.contains(q('#celestial-home'))&&foot.contains(q('#celestial-expand'))&&foot.contains(q('#device-summary'))&&!q('#celestial-app-bar'),'footer/header');
+  const j=await import('/investigation-journal.js'),line=q('#investigation-journal p:last-child');
+  for(const key of keys){const r=j.beginJournal(key);r.prepare(key,'Fixture explanation.');r.step('fixture','Fixture evidence','ok');r.ready();r.playback(false);check(!line.textContent,'early conclusion');r.end(key,key==='gravitational_lensing'?.24:3);check(line.textContent.includes('Science fact:'),'missing endpoint fact '+key);r.replay();check(!line.textContent,'replay retained conclusion');}
+  rows.push({id:'18 drafts and six journal endpoints',pass:true});return;
+ }
+ if(mode==='command-handoffs'){
+  const cmd=q('#celestial-command'), text=cmd.options[1].value;
+  for(const id of keys)for(const pending of [false,true]){
+   const n=asks().length;select(id);const release=pending?hold('ask'):null;click();await until(()=>asks().length===n+1,'source Ask');if(!pending)await result(id,n+1);
+   const start=events.length;cmd.selectedIndex=1;cmd.dispatchEvent(new Event('change'));await delay(50);clean('command');check(q('#prompt').value===text&&!picker().value,'incorrect command draft');
+   check(!events.slice(start).some(e=>['ask','restore','home','handoff','close'].includes(e.kind)),'native operation on command pick');
+   if(release){release();await delay(40);clean('command');check(q('#prompt').value===text,'late response replaced command');}
+   click();await until(()=>asks().length===n+2&&!q('#run').disabled,'command Ask');check(asks().at(-1).prompt===text&&!asks().at(-1).scenarioToken,'experiment leaked into command');rows.push({id,pending,pass:true,events:events.slice(start)});
+  }return;
+ }
+ if(mode==='journal'||mode==='journal-reduced'){
+  const reduced=mode==='journal-reduced';check(matchMedia('(prefers-reduced-motion: reduce)').matches===reduced,'motion preference');
+  const group=q('#investigation-journal details'),line=group.nextElementSibling;
+  const log=()=>q('#investigation-journal').innerText;
+  const sample=()=>({time:performance.now(),full:line.querySelector('.journal-readable')?.textContent,visible:line.querySelector('[aria-hidden=true]')?.textContent});
+  for(const id of keys){
+   select(id);check(!q('#investigation-journal li'),'draft created an entry');const n=asks().length,release=hold('ask');click();
+   await until(()=>q('#investigation-journal li'),'missing live technical work');check(group.open&&!group.hidden&&!line.textContent,'initial disclosure/early conclusion');group.querySelector('summary').click();release();await result(id,n+1);
+   const science=id===keys[5]?'Live: illustrative flat-plane inverse mapping':`Teaching for ${id}.`;
+   const outside=q('#mission-panel').cloneNode(true);outside.querySelector('#investigation-journal').remove();check(!outside.textContent.includes(science),'authored answer elsewhere '+id);
+   check(!group.open,'poll/result undid manual collapse');
+   if(id!=='reveal'){
+    check(!line.textContent,'prepared report ended '+id);
+    if(id===keys[5]){const b=[...q('.lens-actions').children].find(x=>x.textContent==='Finish M 31 comparison');check(b.disabled,'comparison not required');[...q('.lens-actions').children].find(x=>x.textContent==='Compare unwarped').click();await until(()=>!b.disabled,'both views not registered');check(!line.textContent,'missing explicit Finish');b.click();}
+    else if(id===keys[2]&&reduced){const t=q('#celestial-mars-timeline');t.value=t.max;t.dispatchEvent(new Event('input'));}
+    else await playback(id,'completed',asks().at(-1).token);
+   }
+   await until(()=>sample().full,'missing conclusion '+id);const first=sample();check(first.full.includes(science),'lost authored explanation '+id);
+   const marker='Science fact: ',parts=first.full.split(marker);
+   const topic={reveal:'disk','future-sky':'tip of the handle','mars-transfer':'26 months','sunrise-year':'June solstice',star_cluster:'tails',gravitational_lensing:'Einstein ring'}[id];
+   check(parts.length===2&&parts[1].includes(topic)&&/^[^.!?]+\.$/.test(parts[1]),'missing or repeated endpoint fact '+id);
+   check(!outside.textContent.includes(marker)&&!group.textContent.includes(marker)&&!group.previousElementSibling.textContent.includes(marker),'fact mixed with steps or evidence');
+   if(id!==keys[2]&&id!==keys[5])check(first.full.includes(`Limits for ${id}.`),'lost caveat');
+   check(line.parentNode===group.parentNode&&line.getAttribute('aria-live')==='polite'&&line.getAttribute('aria-atomic')==='true'&&line.querySelectorAll('.journal-readable').length===1,'order/accessibility');
+   if(reduced)check(first.visible===first.full,'reduced motion typed');
+   else {await delay(340);const mid=sample(),advance=mid.visible.length-first.visible.length;check(mid.visible.length<mid.full.length&&mid.full.startsWith(mid.visible)&&advance>0,'no progressive prefix');check(Math.abs(advance-(mid.time-first.time)/24)<5,'cadence '+id);}
+   rows.push({id,pass:true,first,after:sample()});
+   if(id==='reveal'){[...q('#celestial-results').querySelectorAll('button')].find(b=>b.textContent==='Play scenes').click();check(!line.textContent,'replay retained conclusion');}
+  }
+  select(keys[0]);failNext=true;click();await until(()=>log().includes('Incomplete'),'failed run');check(!line.textContent,'failed conclusion');rows.push({id:'failed',pass:true});
+  select(keys[2]);const release=hold('ask');click();await until(()=>q('#investigation-journal li'),'pending action');check(!log().includes('SECRET'),'raw event');select(keys[3]);release();await delay(550);check(!q('#investigation-journal li')&&!line.textContent,'cancelled run leaked');rows.push({id:'cancelled-late',pass:true});return;
+ }
  const drafts={};for(const id of keys){select(id);drafts[id]=q('#prompt').value;}check(new Set(Object.values(drafts)).size===6,'distinct drafts');const baseline=intervals.size;
  for(const from of (mode==='live-red'?[]:keys))for(const to of keys.filter(k=>k!==from))for(const state of ['published','pending','animating','paused','completed']){
   const pending=state==='pending',row={from,to,state},start=events.length;let release,unlock;

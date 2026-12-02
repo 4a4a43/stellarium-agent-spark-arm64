@@ -152,6 +152,10 @@ async function refresh(){
 export function releaseExperiment(options){skyStream?.dispose();$('celestial-frame').hidden=true;delete $('celestial-frame').dataset.captureAt;return [releaseScenario(options),marsView?.release()].filter(Boolean);}
 export function resetCelestial(){marsView?.clear();stopScenario();lastReport=null;skyInspector?.close();$('celestial-results').replaceChildren();$('celestial-results').hidden=true;$('celestial-export').hidden=true;viewNotice(null);}
 export function renderCelestial(report){
+  // An explicit, validated native scenario now owns the sky. A cold-start
+  // Home deferred during Ask must not restore it after publication.
+  if(isCelestialApplication&&report.scenario?.playbackId&&homePending==='startup')homePending=false;
+  if(report.mission==='reset-view'){customObserver=null;$('celestial-site').value='san-jose';skyClock.home();document.dispatchEvent(new Event('celestial-home'));}
   if(report.mission==='mars-transfer'){skyControls?.pause();skyStream?.stop();marsView.show(report);return;}
   if(report.mission==='ask-explain'){
    if(marsView.active){marsView.explain(report);return;}
@@ -183,9 +187,10 @@ export function renderCelestial(report){
   if(report.researchPlan){const details=el('details',undefined,'celestial-plan');details.append(el('summary','Research plan · '+(report.researchPlan.unresolved.length?'clarification needed':report.researchPlan.limitations?.length?'completed with limits':'completed')),el('p',report.researchPlan.objects.map(o=>o.label+(o.parent?' (moon of '+o.parent+')':'')).join(' · ')||'No unambiguous objects resolved.'));for(const item of report.researchPlan.requirements)details.append(el('p',item));info.append(details);if(report.researchPlan.unresolved.length)root.append(el('p','Some requested objects need clarification. Open investigation details to review the research plan.','celestial-result-limits'));}
   if(report.study)root.append(renderStudy(report.study));
   if(report.question?.question)info.append(el('p','You asked: '+report.question.question));
-  if(report.answer){for(const paragraph of report.answer.paragraphs)if(paragraph!==report.study?.explanation)(report.scenario?info:root).append(el('p',paragraph));}
-  if(report.scenario&&!['star_cluster','future-sky','sunrise-year'].includes(report.scenario.id)){for(const text of [...new Set(report.scenario.explanations||[])])root.append(el('p',text));}
-  if(report.scenario){for(const text of [...new Set(report.scenario.limitations||[])])root.append(el('p',text,'celestial-result-limits'));}
+  const journalScenario=isCelestialApplication&&['reveal','future-sky','star_cluster','sunrise-year'].includes(report.scenario?.id);
+  if(!journalScenario&&report.answer){for(const paragraph of report.answer.paragraphs)if(paragraph!==report.study?.explanation)(report.scenario?info:root).append(el('p',paragraph));}
+  if(!journalScenario&&report.scenario&&!['star_cluster','future-sky','sunrise-year'].includes(report.scenario.id)){for(const text of [...new Set(report.scenario.explanations||[])])root.append(el('p',text));}
+  if(!journalScenario&&report.scenario){for(const text of [...new Set(report.scenario.limitations||[])])root.append(el('p',text,'celestial-result-limits'));}
   if(!report.answer&&!report.targets.length)root.append(el('p',report.darkEnough?'No curated target meets the chosen altitude threshold. Lower the threshold or choose another time.':'The Sun is above −6°. Choose a darker time for this night-sky mission.'));
   for(const target of report.targets){const row=el('article',undefined,'celestial-target');row.append(el('h4',target.name),el('p',`${target.type} · altitude ${target.altitudeDeg.toFixed(1)}° · azimuth ${target.azimuthDeg.toFixed(1)}°`),el('p',target.magnitude===null?'Magnitude unavailable':`Apparent magnitude ${target.magnitude.toFixed(2)} · lower means brighter`,'image-processing'));
     const button=el('button',`Show ${target.name}`);button.type='button';button.addEventListener('click',async()=>{if(running)return;button.disabled=true;try{const fov=report.focus?.name===target.id?report.focus.fov:target.id==='M31'?8:target.id==='Moon'?2:['Saturn','Jupiter'].includes(target.id)?1:25;const r=await fetch('/api/celestial/focus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:target.id,fov})});if(!r.ok)throw Error('Target navigation failed');const record=report.catalogRecords?.find(r=>r.name===target.id);if(record?.presentation)skyInspector?.show(record.presentation);viewNotice(target);schedule(300);}catch(e){$('celestial-frame-status').textContent=e.message;}finally{button.disabled=false;}});row.append(button);root.append(row);
@@ -219,10 +224,14 @@ function initSkyLayout(){
  });
  const moved=[[document.querySelector('label[for="prompt"]'),$('celestial-question-slot')],[$('prompt'),$('celestial-question-slot')],[$('run'),$('celestial-query-actions')],[$('error'),$('celestial-query-error')]].map(([node,destination])=>{const marker=document.createComment('Shared investigation control');node.before(marker);return {node,destination,marker};});
  if(application)expand.textContent='Fullscreen';
- function apply(){scheduleFit();document.body.classList.toggle('celestial-tools-open',active&&open);toggle.setAttribute('aria-expanded',String(open));toggle.innerHTML=application?'Agent':('Mission controls & log <span aria-hidden="true">'+(open?'−':'+')+'</span>');toggle.setAttribute('aria-label',application?(open?'Hide agent sidecar':'Show agent sidecar'):'Mission controls & log');close.hidden=!active||!open;}
- toggle.addEventListener('click',async()=>{if(!application&&document.fullscreenElement===skyPanel)await document.exitFullscreen();open=!open;apply();if(application&&open)$('prompt').focus({preventScroll:true});else if(open&&matchMedia('(max-width:900px)').matches)$('mission-panel').scrollIntoView({block:'start',behavior:'instant'});});
+ function apply(){
+  // Keep the same Agent button reachable even when its panel is display:none.
+  const footer=application&&$('celestial-app-footer');
+  if(footer){const parent=open?footer:document.body;if(toggle.parentNode!==parent)parent.append(toggle);}
+  scheduleFit();document.body.classList.toggle('celestial-tools-open',active&&open);toggle.setAttribute('aria-expanded',String(open));toggle.innerHTML=application?'Agent':('Mission controls & log <span aria-hidden="true">'+(open?'−':'+')+'</span>');toggle.setAttribute('aria-label',application?(open?'Hide agent sidecar':'Show agent sidecar'):'Mission controls & log');close.hidden=!active||!open;}
+ toggle.addEventListener('click',async()=>{if(!application&&document.fullscreenElement===skyPanel)await document.exitFullscreen();open=!open;apply();if(application)(open?$('prompt'):toggle).focus({preventScroll:true});else if(open&&matchMedia('(max-width:900px)').matches)$('mission-panel').scrollIntoView({block:'start',behavior:'instant'});});
  close.addEventListener('click',()=>{open=false;apply();toggle.focus();});
- $('mission-panel').addEventListener('keydown',event=>{if(active&&open&&event.key==='Escape'){open=false;apply();toggle.focus();}});
+ $('mission-panel').addEventListener('keydown',event=>{if(active&&open&&event.key==='Escape'&&!document.querySelector(':popover-open')){open=false;apply();toggle.focus();}});
  const viewport=document.querySelector('.celestial-viewport');let fitting=0;
  function fit(){
   fitting=0;if(application)return;const height=window.visualViewport?.height||innerHeight;

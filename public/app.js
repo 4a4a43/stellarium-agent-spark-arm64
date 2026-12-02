@@ -1,3 +1,4 @@
+import {beginJournal,clearJournal,preparedEvidence,reportConclusion} from './investigation-journal.js';
 import {createSurveyUI} from './survey.js';
 import {initCelestial,celestialRequest,celestialVisibility,celestialRunning,resetCelestial,renderCelestial,celestialDictationBusy,releaseExperiment,prepareCelestialRun} from './celestial.js';
 import {createTransitPlayer} from './transit-player.js';
@@ -27,17 +28,20 @@ async function settlePreviousSky(){
   await new Promise(resolve=>setTimeout(resolve,250));
  }
 }
-function retireExperiment(home=false){
+function retireExperiment(home=false,defer=false){
  clearInterval(activityInterval);activityInterval=null;
+ clearJournal();
  const owner=++generation;const hostReservation=Boolean(result?.mission==='mars-transfer'||result?.scenario?.id==='reveal'||lensPublished);
  lensPublished=false;releases.push(...releaseExperiment({home}));
  if(askPending)marsRequest?.abort();
  if(!home&&(askPending||hostReservation))releases.push(settlePreviousSky);askPending=false;marsRequest=null;
  lockControls(false);$('runtime').textContent='CELESTIAL EXPLORER / LOCAL PLANETARIUM';$('celestial-mars-cancel').hidden=true;$('trace').setAttribute('aria-busy','false');
- return {owner,drain:drainReleases()};
+ return {owner,drain:defer?null:drainReleases()};
 }
-if(isCelestialApplication)$('celestial-example').addEventListener('change',()=>{
- const {owner,drain}=retireExperiment();
+if(isCelestialApplication)$('celestial-example').addEventListener('change',event=>{
+ const draft=event.detail==='command-draft';
+ const {owner,drain}=retireExperiment(false,draft);
+ if(draft){resetSky();celestialCost.reset();}
  drain?.catch(e=>{if(owner===generation)$('error').textContent='Could not release previous experiment: '+e.message+' Retry with Ask.';});
 },true);
 let sampleIndex=0,sampleCount=1;
@@ -91,7 +95,7 @@ $('run').addEventListener('click', run);
 $('prompt').addEventListener('keydown',event=>{if(demo==='celestial'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!busy)run();}});
 $('analyze-sample').addEventListener('click',run);
 function lockControls(locked){
-  busy=locked;celestialRunning(locked&&demo==='celestial');for(const control of document.querySelectorAll('select,textarea,input'))control.disabled=locked&&!(isCelestialApplication&&control.id==='celestial-example');
+  busy=locked;celestialRunning(locked&&demo==='celestial');for(const control of document.querySelectorAll('select,textarea,input'))control.disabled=locked&&!(isCelestialApplication&&['celestial-example','celestial-command'].includes(control.id));
   $('run').disabled=locked||(demo==='astronomy'&&!observations);$('analyze-sample').disabled=$('run').disabled;
   $('new-sample').disabled=locked||(!['surprise','survey'].includes($('dataset').value)&&sampleCount<2);
 }
@@ -150,12 +154,13 @@ async function run() {
     askPending=true;try{await askGravity(v=>{if(owner===generation)lockControls(v);});if(owner===generation)lensPublished=$('celestial-example').value==='gravitational_lensing';return;}finally{if(owner===generation)askPending=false;}
   }
   // This exact shortcut shares Reset sky's restoration and UI synchronization.
-  if(demo==='celestial'&&/^\s*(?:please\s+)?reset\s+(?:the\s+)?view[.!?]?\s*$/i.test($('prompt').value)){
+  if(demo==='celestial'&&!$('celestial-command')?.value&&/^\s*(?:please\s+)?reset\s+(?:the\s+)?view[.!?]?\s*$/i.test($('prompt').value)){
     $('celestial-home').click();return;
   }
   transitPlayer.reset();
   const marsRun=demo==='celestial'&&prepareCelestialRun();
   if(marsRun===null)return;
+  const journal=isCelestialApplication&&demo==='celestial'?beginJournal(marsRun?'mars-transfer':$('celestial-example').value):null;
   askPending=isCelestialApplication; marsRequest=marsRun||askPending?new AbortController():null;$('celestial-mars-cancel').hidden=!marsRun;
   lockControls(true); $('status').textContent = 'RUNNING'; $('error').textContent = '';
   if(demo==='celestial')celestialCost.start();
@@ -179,9 +184,11 @@ async function run() {
   const activityTimer=activityInterval=setInterval(()=>{elapsed.textContent=`${((performance.now()-activityStarted)/1000).toFixed(1)} s elapsed`;},100);
   try {
     const body=demo==='celestial'?{demo,prompt:$('prompt').value,...celestialRequest()}:{demo,prompt:$('prompt').value,dataset:$('dataset').value,sample:sampleIndex,...($('dataset').value==='surprise'?{seed:surpriseSeed}:{}),initial:Number($('initial').value),target:Number($('target').value)};
+    if(journal){body.journalId=journal.id;void journal.poll();}
     const response = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),...(marsRequest?{signal:marsRequest.signal}:{}) });
     const payload = await response.json();if(owner!==generation)return;
     if (!response.ok){const failure=new Error(payload.error||'The investigation failed.');failure.partialEffects=payload.partialEffects;failure.localUsage=payload.localUsage;throw failure;}
+    journal?.stop();journal?.ingest(payload.journal);
     if(demo==='celestial')celestialCost.show(payload);
     if(demo==='astronomy'&&payload.result?.manifest?.sha256!==observations.manifest.sha256)throw Error('Analysis does not match the loaded sample. Reload the observations before retrying.');
     result = payload.result; $('trace').replaceChildren();
@@ -191,9 +198,13 @@ async function run() {
     }
     $('status').textContent = 'COMPLETE'; $('mode').textContent = payload.planner.source;
     $('runtime').textContent = `${payload.planner.promptUsed ? 'LOCAL AGENT' : 'DETERMINISTIC TOOLS'} / ${payload.metrics.calls} TOOL CALLS / ${(payload.elapsed / 1000).toFixed(2)} s`;
+    journal?.prepare(result.scenario?.id||result.mission,reportConclusion(result));journal?.ready();journal?.evidence(preparedEvidence(result));
     renderResults();updateAnalysisViews(); draw();
+    if(journal&&result.scenario?.id==='reveal'&&result.validation?.valid&&result.scenario.activeIndex===result.scenario.frames.length-1)journal.end('reveal',result.scenario.frames.length);
+
   } catch (e) {
     if(owner!==generation)return;
+    journal?.fail(e.name==='AbortError');
     if(demo==='celestial')celestialCost.fail(e.localUsage);
     $('runtime').textContent='LOCAL ANALYSIS / INCOMPLETE';
     result = null; draw(); metrics([['RESULT', '—', ''], ['RESULT', '—', ''], ['RESULT', '—', '']]);

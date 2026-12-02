@@ -47,3 +47,9 @@ Run `node scripts/check-spark.mjs` first. It checks this Node process, the AArch
 ## Scope and notices
 
 Source-only local evaluation handoff. No installers, runtime binaries, model weights, secrets, native profiles, screenshots, galaxy images, or upstream Git history. Runtime/data manifests describe dependencies; they are not evidence the artifacts are present. Includes jpeg-js source and licenses under `vendor/jpeg-js`, Kaizen CSS with license/provenance under `public/vendor/kaizen`, and the existing NVIDIA branding for this test UI. The solar-system catalog identifies its Stellarium source/license; science data manifests retain their provenance. This handoff is not redistribution or branding clearance. No desktop wrapper is included. Spark hardware, Linux native rendering, real inference, GPU dispatch and dictation are **not qualified by a clean-clone smoke**.
+
+## Polished shell smoke
+
+Run `node scripts/smoke.mjs` and `node --test` before setting native launch flags. On `/celestial-app`, open the sidecar: count 18 commands excluding the placeholder, choose one, edit its draft, and confirm no Ask was sent. Check that Reset sky, Fullscreen and Agent are in the footer. On an independently provisioned native host, submit a featured experiment: pause before the endpoint (no conclusion), finish playback (summary plus one Science fact), then replay or switch experiments (old conclusion clears). Repeat with reduced motion. Record shell, native frames, local model and GPU results separately.
+
+Automated rendered fixture: `node scripts/check-client-handoffs.mjs shell` (Edge on Windows; Chromium on Linux, or set `BROWSER_EXE`). It blocks production API dispatch and does not need Mars vector files.

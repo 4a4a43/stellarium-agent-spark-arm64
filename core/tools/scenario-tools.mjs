@@ -8,7 +8,7 @@ import {stellariumAdapter} from '../celestial/adapter.mjs';
 import {validateCelestialRequest,assertObserver} from '../celestial/science.mjs';
 import {buildScenario,applyScenarioScene,validateScenarioScene,scenarioDigest,restoreScenario} from '../celestial/scenarios.mjs';
 import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
-export function createScenarioTools(request,{native=stellariumAdapter(),signal,onPreviewChange=()=>{}}={}){
+export function createScenarioTools(request,{native=stellariumAdapter(),signal,onJournalAction,onPreviewChange=()=>{}}={}){
  const id=scenarioId(request),context=validateCelestialRequest(['star_cluster','future-sky','sunrise-year'].includes(id)?{...request,utc:computerClock().utc}:request);if(!id)throw Error('Choose an installed scenario.');
  if(id==='sunrise-year'){
   const captured=new Date(context.utc);
@@ -28,7 +28,8 @@ export function createScenarioTools(request,{native=stellariumAdapter(),signal,o
    }
    else if(name==='run_scenario'){plan=await buildScenario(id,context,native,signal);if(plan.futureSky)plan.futureSky.restoreLive=request.timeMode!=='simulation';if(id==='sunrise-year')plan.sunriseYear.restoreLive=request.timeMode!=='simulation';digest=scenarioDigest(plan);if(id==='reveal'){
       for(let index=0;index<plan.scenes.length;index++){
-        view=await applyScenarioScene(plan,index,native,signal);activeIndex=index;
+        const step=['reveal_air','reveal_grid','reveal_ground'][index];onJournalAction?.(step,'started');
+        view=await applyScenarioScene(plan,index,native,signal);activeIndex=index;onJournalAction?.(step,'ok');
         // Native display flags settle before their visual fades finish. Hold the final grid too.
         await delay(index===0?REVEAL_TIMING.atmosphereHoldMs:REVEAL_TIMING.settleMs,undefined,{signal});
       }
