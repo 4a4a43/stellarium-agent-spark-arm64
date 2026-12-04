@@ -1,4 +1,4 @@
-export const MARS_PROMPT='Find a low-energy opportunity to travel from Earth to Mars after today. Compare departure dates, show the flight path, and animate the journey. Explain why we must aim for where Mars will be when we arrive.';
+export const MARS_PROMPT='Find how soon we could leave Earth on a modeled flight path to Mars after today. Show the earliest sampled departure with a checked intercept and animate the journey. Explain why we must aim for where Mars will be when we arrive.';
 export const MARS_LAST_START_DATE='2032-01-01';
 export function marsLaunchAnchor(date,now){
  const today=now.slice(0,10);
@@ -14,5 +14,5 @@ export function isMarsMissionPrompt(prompt){
 }
 export function assertMarsMissionPrompt(prompt){
  if(!isMarsMissionPrompt(prompt))throw Error('Choose Next Stop: Mars or ask to plan a flight path to Mars.');
- if(isMarsEditPrompt(prompt)||/\b(?:19|20|21)\d{2}\b|\b\d+(?:\.\d+)?\s*(?:days?|months?|years?)\b|\b(?:land(?:ing)?|capture|gravity.assist|return.trip)\b/i.test(prompt))throw Error('This mission uses the computer clock, a fixed three-year departure search and 150–330-day flights, minimizing combined excess speed. Custom dates, durations, objectives, landing, capture and gravity assists are not implemented. Your sky was preserved.');
+ if(isMarsEditPrompt(prompt)||/\b(?:19|20|21)\d{2}\b|\b\d+(?:\.\d+)?\s*(?:days?|months?|years?)\b|\b(?:land(?:ing)?|capture|gravity.assist|return.trip)\b/i.test(prompt))throw Error('This mission uses the computer clock, a fixed three-year departure search and 150–330-day flights, choosing the first validated sampled departure, then the lowest combined excess speed that day. Custom dates, durations, objectives, landing, capture and gravity assists are not implemented. Your sky was preserved.');
 }

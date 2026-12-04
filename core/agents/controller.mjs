@@ -23,7 +23,7 @@ function investigationTools(request,options){
   if(request.demo==='celestial'){
     const scenario=scenarioId(request);
     if(!scenario&&resetViewRequested(request.prompt))return createResetViewTools(request,options);
-    if(!scenario&&isMarsMissionPrompt(request.prompt))return createMarsTools(request,options);
+    if(!scenario&&isMarsMissionPrompt(request.prompt))return createMarsTools(request,{...options,...(options.marsAskUtc?{now:()=>options.marsAskUtc}:{})});
     if(!scenario&&isExplainQuestion(request.prompt))return createExplanationTools(request,options);
     if(options.sceneContext)return createScenarioEditTools(request,options);
     if(scenario)return createScenarioTools(request,options);
@@ -35,11 +35,11 @@ function investigationTools(request,options){
   return createScienceTools(request);
 }
 
-export async function runInvestigation(request, { model, client, vision, native, onSurveyProgress, onToolEvent, onJournalAction, sceneContext, onSceneChange, onPreviewChange, maxTurns = 24, timeoutMs, signal } = {}) {
+export async function runInvestigation(request, { model, client, vision, native, onSurveyProgress, onToolEvent, onJournalAction, sceneContext, onSceneChange, onPreviewChange, marsAskUtc, maxTurns = 24, timeoutMs, signal } = {}) {
   const timeout=AbortSignal.timeout(timeoutMs??(request.demo==='mechanical'?120000:request.demo==='celestial'&&scenarioId(request)?240000:request.demo==='celestial'&&studyKind(request.prompt)?180000:90000));
   const deadline=signal?AbortSignal.any([timeout,signal]):timeout;
   const started = performance.now();
-  const toolkit=investigationTools(request,{native,vision,signal:deadline,onSurveyProgress,sceneContext,onSceneChange,onPreviewChange,onJournalAction});
+  const toolkit=investigationTools(request,{marsAskUtc,native,vision,signal:deadline,onSurveyProgress,sceneContext,onSceneChange,onPreviewChange,onJournalAction});
   if(toolkit.mode==='celestial-mars')maxTurns=Math.min(maxTurns,8);
   const trace=[],events=[];
   const metrics = { turns: 0, calls: 0, rejectedCalls: 0, promptTokens: 0, outputTokens: 0, inferenceNs: 0,tokenUsageComplete:false };
@@ -72,7 +72,7 @@ export async function runInvestigation(request, { model, client, vision, native,
   };
   try {
   if (!model && !client) {
-    if(['real-photometry','galaxy','celestial','mechanical'].includes(request.demo))throw new Error('This investigation requires a local agent. Start with LOCAL_MODEL=nemotron-bolt:latest.');
+    if(['real-photometry','galaxy','celestial','mechanical'].includes(request.demo))throw new Error('This investigation requires a local agent. Start with LOCAL_MODEL=qwen3:4b.');
     const sequence = toolkit.mode==='astronomy-survey' ? ['inspect_survey','screen_survey','validate_survey','create_report'] : request.demo === 'astronomy' ? ['inspect_observations', 'search_transits', 'validate_transits', 'create_report'] : ['calculate_transfer', 'simulate_transfer', 'validate_transfer', 'create_report'];
     for (const name of sequence) { const output = await record(name, {}); if (output.error) throw new Error(output.error); }
   } else {

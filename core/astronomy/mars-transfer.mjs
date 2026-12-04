@@ -1,3 +1,4 @@
+import {marsLaunchAnchor} from '../../datasets/mars/scenario.mjs';
 import {setImmediate} from 'node:timers/promises';
 import {loadMarsEphemeris,DAY_SECONDS,AU_KM} from './mars-ephemeris.mjs';
 import {solveLambert,norm,dot,cross,subtract} from './lambert.mjs';
@@ -34,34 +35,43 @@ export function validateMarsTransfer(candidate,ephemeris=loadMarsEphemeris()){
  if(!valid)throw Error('Independent Mars trajectory validation failed; no route is eligible for display.');
  return {validated:true,endpointMissKm:miss,stepHalvingDifferenceKm:convergence,arrivalVelocityResidualKmS:velocityError,relativeEnergyError:fine.relativeEnergyError,relativeAngularMomentumError:fine.relativeAngularMomentumError,integrationSteps:fine.steps,path:fine.path};
 }
-export async function searchMarsTransfer(anchorUtc,{signal,ephemeris=loadMarsEphemeris(),onProgress=()=>{}}={}){
- const started=performance.now(),{manifest,state,utcToTdb,tdbToUtc}=ephemeris,startJd=utcToTdb(anchorUtc),lastDate=new Date(anchorUtc);lastDate.setUTCFullYear(lastDate.getUTCFullYear()+3);
- if(lastDate.getTime()/86400000+2440587.5+331>manifest.endJd)throw Error('The complete three-year search and arrival dates must fit the bundled 2026–2035 data. No extrapolation or download is performed.');
- const lastJd=utcToTdb(lastDate.toISOString());if(lastJd+330>manifest.endJd)throw Error('The complete three-year search and arrival dates must fit the bundled 2026–2035 data. No extrapolation or download is performed.');
- const first=manifest.startJd+Math.ceil(startJd-manifest.startJd),last=manifest.startJd+Math.floor(lastJd-manifest.startJd),results=[],seen=new Set(),counts={attempted:0,solved:0,rejected:0,retrograde:0,coarse:0,refined:0};
- function consider(departureJd,days,phase){
-  if(departureJd<first||departureJd>last||days<150||days>330)return;
-  for(const longWay of [false,true]){
-   const key=departureJd+':'+days+':'+longWay;if(seen.has(key))continue;seen.add(key);counts.attempted++;counts[phase]++;
+// Use the UTC label of a TDB grid point, not its nominal TDB calendar date.
+function departureFloor(anchorUtc,earliestDate){
+ const tomorrow=new Date(anchorUtc);tomorrow.setUTCHours(0,0,0,0);tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+ const selected=marsLaunchAnchor(earliestDate,anchorUtc);
+ return new Date(Math.max(tomorrow.getTime(),Date.parse(selected))).toISOString();
+}
+export async function searchMarsTransfer(anchorUtc,{signal,earliestDate,ephemeris=loadMarsEphemeris(),onProgress=()=>{}}={}){
+ const started=performance.now(),{manifest,state,utcToTdb,tdbToUtc}=ephemeris;
+ utcToTdb(anchorUtc); // Reject malformed or unsupported Ask clocks, even with a later date.
+ const floor=departureFloor(anchorUtc,earliestDate),lastDate=new Date(floor);lastDate.setUTCFullYear(lastDate.getUTCFullYear()+3);
+ if(lastDate.getTime()/86400000+2440587.5+331>manifest.endJd)throw Error('The complete three-year search and arrival dates must fit the bundled planetary data. No extrapolation is performed.');
+ const first=manifest.startJd+Math.ceil(utcToTdb(floor)-manifest.startJd),last=manifest.startJd+Math.floor(utcToTdb(lastDate.toISOString())-manifest.startJd);
+ const counts={dates:0,attempted:0,solved:0,rejected:0,retrograde:0,validationRejected:0};
+ let best,validation;
+ function checkBudget(){signal?.throwIfAborted();if(performance.now()-started>15000)throw Error('Local Mars search exceeded its 15-second calculation budget.');}
+ for(let departureJd=first;departureJd<=last;departureJd++){
+  checkBudget();counts.dates++;const results=[];
+  for(let days=150;days<=330;days++)for(const longWay of [false,true]){
+   counts.attempted++;
    const earth=state('earth',departureJd),mars=state('mars',departureJd+days);let answer;
    try{answer=solveLambert(earth.r,mars.r,days*DAY_SECONDS,manifest.solarMuKm3S2,{longWay});}catch{counts.rejected++;continue;}
    if(!answer.prograde){counts.retrograde++;continue;}if(answer.perihelionKm<695700){counts.rejected++;continue;}
    const departureExcessKmS=norm(subtract(answer.departureVelocity,earth.v)),arrivalExcessKmS=norm(subtract(answer.arrivalVelocity,mars.v));counts.solved++;
    results.push({...answer,departureJd,arrivalJd:departureJd+days,days,departureExcessKmS,arrivalExcessKmS,scoreKmS:departureExcessKmS+arrivalExcessKmS,c3Km2S2:departureExcessKmS**2});
   }
+  // In score order, the first independently propagated pass is the day's minimum valid score.
+  for(const candidate of results.sort((a,b)=>a.scoreKmS-b.scoreKmS||a.days-b.days)){
+   checkBudget();try{validation=validateMarsTransfer(candidate,ephemeris);}catch(error){
+    if(!['Independent Mars trajectory validation failed; no route is eligible for display.','Coast integration intersects the Sun or diverges.'].includes(error.message))throw error;
+    counts.validationRejected++;continue;
+   }
+   best=candidate;break;
+  }
+  onProgress({...counts});await setImmediate();checkBudget();if(best)break;
  }
- const sort=(a,b)=>a.scoreKmS-b.scoreKmS||a.departureJd-b.departureJd||a.days-b.days;
- for(let departure=first;departure<=last;departure+=5){
-  signal?.throwIfAborted();for(let days=150;days<=330;days+=5)consider(departure,days,'coarse');onProgress({...counts});await setImmediate();
-  if(performance.now()-started>15000)throw Error('Local Mars search exceeded its 15-second calculation budget.');
- }
- if((last-first)%5)for(let days=150;days<=330;days+=5)consider(last,days,'coarse');
- const seeds=[];for(const candidate of [...results].sort(sort)){if(seeds.every(s=>Math.abs(s.departureJd-candidate.departureJd)>30))seeds.push(candidate);if(seeds.length===3)break;}
- for(const seed of seeds)for(let departure=seed.departureJd-5;departure<=seed.departureJd+5;departure++){
-  signal?.throwIfAborted();for(let days=seed.days-5;days<=seed.days+5;days++)consider(departure,days,'refined');await setImmediate();
- }
- signal?.throwIfAborted();if(performance.now()-started>15000)throw Error('Local Mars search exceeded its 15-second calculation budget.');const best=results.sort(sort)[0];if(!best)throw Error('No valid route was found within the supported search domain.');
- const validation=validateMarsTransfer(best,ephemeris),sample=p=>{
+ if(!best)throw Error('No validated intercept within the sampled dates and flight times.');
+ const sample=p=>{
   const jd=best.departureJd+p.seconds/DAY_SECONDS,earth=state('earth',jd),mars=state('mars',jd);
   return {jd,spacecraftKm:p.r,spacecraftVelocityKmS:p.v,earthKm:earth.r,earthVelocityKmS:earth.v,marsKm:mars.r,marsVelocityKmS:mars.v};
  };
@@ -70,12 +80,12 @@ export async function searchMarsTransfer(anchorUtc,{signal,ephemeris=loadMarsEph
  }
  signal?.throwIfAborted();
  return {
-  kind:'mars-transfer-foundation',title:'Next Stop: Mars',anchorUtc,
+  kind:'mars-transfer-foundation',title:'Next Stop: Mars',objective:'earliest-validated-day-v1',anchorUtc,earliestDate,waitSeconds:(Date.parse(tdbToUtc(best.departureJd))-Date.parse(anchorUtc))/1000,
   departureUtc:tdbToUtc(best.departureJd),arrivalUtc:tdbToUtc(best.arrivalJd),days:best.days,
   departureExcessKmS:best.departureExcessKmS,arrivalExcessKmS:best.arrivalExcessKmS,
   c3Km2S2:best.c3Km2S2,scoreKmS:best.scoreKmS,branch:best.longWay?'long-way prograde':'short-way prograde',
-  selection:'Lowest combined departure + arrival excess speed among sampled, direct prograde zero-revolution routes; selected route independently propagated.',
-  bounds:{firstDepartureUtc:tdbToUtc(first),lastDepartureUtc:tdbToUtc(last),minimumDays:150,maximumDays:330,coarseStepDays:5,refinementStepDays:1,refinedBasins:seeds.length},
+  selection:'First eligible sampled UTC date with a validated intercept; lowest combined departure and arrival excess speed among valid sampled flights that day.',
+  bounds:{firstDepartureUtc:tdbToUtc(first),lastDepartureUtc:tdbToUtc(last),minimumDays:150,maximumDays:330,departureStepDays:1,flightStepDays:1},
   boundaryWinner:best.departureJd===first||best.departureJd===last||[150,330].includes(best.days),
   counts,validation:{...validation,path:undefined},path:validation.path.map(sample),contextOrbits,orbitEpochs,
   reference:hohmannReference(manifest.solarMuKm3S2),
@@ -91,6 +101,11 @@ export function verifyMarsMission(report,ephemeris=loadMarsEphemeris()){
  if(report.kind!=='mars-transfer-foundation'||report.path?.length!==241||!first||!last||!Number.isInteger(report.days)||report.days<150||report.days>330||Math.abs(last.jd-first.jd-report.days)>1e-8)throw Error('Mars mission evidence is incomplete or changed.');
  if(!['short-way prograde','long-way prograde'].includes(report.branch)||Object.entries(manifest.bodies).some(([name,b])=>report.ephemeris?.hashes?.[name]!==b.sha256))throw Error('Mars mission branch or planetary source identity changed.');
  if(report.departureUtc!==ephemeris.tdbToUtc(first.jd)||report.arrivalUtc!==ephemeris.tdbToUtc(last.jd)||Date.parse(report.departureUtc)<Date.parse(report.anchorUtc))throw Error('Mars mission epochs changed.');
+ if(report.objective==='earliest-validated-day-v1'){
+  ephemeris.utcToTdb(report.anchorUtc);
+  const floor=departureFloor(report.anchorUtc,report.earliestDate),wait=(Date.parse(report.departureUtc)-Date.parse(report.anchorUtc))/1000;
+  if(!(wait>0)||report.waitSeconds!==wait||report.departureUtc<floor||!Number.isInteger(first.jd-manifest.startJd))throw Error('Mars mission departure violates its future UTC bounds.');
+ }
  const earth=state('earth',first.jd),mars=state('mars',last.jd),solution=solveLambert(earth.r,mars.r,report.days*DAY_SECONDS,manifest.solarMuKm3S2,{longWay:report.branch==='long-way prograde'});
  if(norm(subtract(first.spacecraftVelocityKmS,solution.departureVelocity))>1e-8)throw Error('Mars departure velocity changed.');
  const validation=validateMarsTransfer({...solution,departureJd:first.jd,arrivalJd:last.jd,scoreKmS:report.scoreKmS,c3Km2S2:report.c3Km2S2,departureExcessKmS:report.departureExcessKmS,arrivalExcessKmS:report.arrivalExcessKmS},ephemeris);

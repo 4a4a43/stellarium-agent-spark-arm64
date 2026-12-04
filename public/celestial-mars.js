@@ -30,6 +30,7 @@ export function createCelestialMars({onClose}){
   const date=$('celestial-mars-arrival-date');
   date.dateTime=route.arrivalUtc;
   date.textContent=new Date(route.arrivalUtc).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+  $('mars-arrival-criterion').textContent=route.selection+' This speed score is not fuel consumption or a complete burn budget.';
   $('mars-arrival-flight').textContent=route.days+' days';
   $('mars-arrival-candidates').textContent=route.counts.solved.toLocaleString();
   $('mars-arrival-score').textContent=route.scoreKmS.toFixed(2)+' km/s';
@@ -140,7 +141,7 @@ export function createCelestialMars({onClose}){
   show(value){
    dispose();journal=journalRun();report=value;view.hidden=false;missionControls.hidden=false;details.hidden=false;viewport.classList.add('mars-active');$('data-badge').textContent='MISSION SIMULATION';$('plot-title').textContent='Mars mission workspace';$('celestial-connection').textContent='Local mission simulation · Sun-centered · native sky preserved';$('celestial-mars-answers').replaceChildren();
    const route=report.route;$('celestial-mars-timeline').max=String(route.days);$('celestial-mars-timeline').value='0';$('celestial-mars-timeline').disabled=busy;
-   $('celestial-mars-summary').textContent=`Search from ${route.anchorUtc.slice(0,10)} · ${route.days}-day flight · ${route.counts.solved.toLocaleString()} eligible prograde candidates · ${route.departureUtc.slice(0,10)} → ${route.arrivalUtc.slice(0,10)} (approximate UTC dates)`;
+   $('celestial-mars-summary').textContent=`Search from ${route.anchorUtc.slice(0,10)} · ${route.days}-day flight · ${route.counts.solved.toLocaleString()} prograde candidates tested · ${route.departureUtc.slice(0,10)} → ${route.arrivalUtc.slice(0,10)} (approximate UTC dates)`;
    $('celestial-mars-boundary').hidden=!route.boundaryWinner;$('celestial-mars-boundary').textContent='The selected route touches a search boundary. Earlier departures or different flight-duration limits could change the result.';
    $('celestial-mars-explanation').replaceChildren(...(journal?[]:[...report.answer.paragraphs,route.notice].map(p=>el('p',p))));
    const checks=$('celestial-mars-checks');checks.replaceChildren();

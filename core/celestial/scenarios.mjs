@@ -39,9 +39,9 @@ export async function applyScenarioScene(plan,index,native,signal){
   const direction=JSON.parse((await native.view(signal)).j2000);
   if(direction.some((v,i)=>Math.abs(v-plan.original.direction[i])>1e-6))await native.restoreScenarioDirection(plan.original.direction,signal);
   if(Math.abs((await native.status(signal)).view.fov-scene.pose.fov)>.001)await native.scenarioFov(scene.pose.fov,signal);
- }else if(scene.target){if(scene.fov<.1)await native.scenarioFocus(scene.target,scene.fov,signal);else await native.catalogFocus(scene.target,scene.fov??25,signal);}else await native.scenarioCamera(scene.pose,signal);
+ }else if(plan.id==='sunrise-year')await native.sunriseCamera(scene.pose,signal);
+ else if(scene.target){if(scene.fov<.1)await native.scenarioFocus(scene.target,scene.fov,signal);else await native.catalogFocus(scene.target,scene.fov??25,signal);}else await native.scenarioCamera(scene.pose,signal);
  await properties(native,end,signal);let settled=false,lastError;for(let attempt=0;attempt<35;attempt++){try{await validateScenarioScene(plan,index,native,signal);settled=true;break;}catch(e){lastError=e;await new Promise(r=>setTimeout(r,100));signal?.throwIfAborted();}}if(!settled)throw lastError;
- if(plan.id==='sunrise-year'){await native.clearSelection(signal);await native.levelHorizon(signal);}
  const status=await native.status(signal);return {index,label:scene.label,caption:scene.caption,location:status.location,utc:status.time.utc,julianDay:status.time.jday,fov:status.view.fov};
 }
 export async function validateScenarioScene(plan,index,native,signal){
@@ -58,6 +58,11 @@ export async function restoreScenario(plan,native){
  if(['star_cluster','future-sky','satellite','sunrise-year'].includes(plan.id)&&Object.hasOwn(plan.original.properties,'StelMovementMgr.equatorialMount'))await native.setProperty('StelMovementMgr.equatorialMount',plan.original.properties['StelMovementMgr.equatorialMount']);
  await properties(native,{'Satellites.flagOrbitLines':false,'Satellites.flagHintsVisible':false,'Oculars.enableOcular':false,'Oculars.enableCCD':false});await native.scenarioLocation(plan.original.location);await native.scenarioTime(plan.original.julianDay);
  const saved={...plan.original.properties},optical={};for(const id of ['Oculars.enableOcular','Oculars.enableCCD']){optical[id]=saved[id];delete saved[id];}await properties(native,saved);await properties(native,optical);await native.restoreScenarioDirection(plan.original.direction);if(plan.original.fov<.1)await native.scenarioFov(plan.original.fov);else await native.setFov(plan.original.fov);
+ if(plan.id==='sunrise-year'){
+  if(plan.original.live)await native.computerTime();
+  if(!plan.original.tracking&&!plan.original.properties['StelMovementMgr.equatorialMount'])await native.restoreClusterCamera(plan.original.horizontal,false,{level:true});
+  if(plan.original.selection)await native.restoreSunriseSelection(plan.original.selection,plan.original.tracking);
+ }
  if(plan.id==='future-sky')await native.levelHorizon();
  if(plan.id==='star_cluster'&&plan.original.horizontal){await native.stopTracking();if(plan.original.live)await native.computerTime();await native.restoreClusterCamera(plan.original.horizontal,plan.original.properties['StelMovementMgr.equatorialMount']);}
  return {restored:true,...(plan.id==='star_cluster'?{savedHorizontal:plan.original.horizontal,returnedHorizontal:JSON.parse((await native.horizontalView()).altAz)}:{}),utc:(await native.status()).time.utc,location:(await native.status()).location};
@@ -68,6 +73,11 @@ export async function buildScenario(id,context,native,signal){
  const s=saved?.status??await native.status(signal),p=saved?.properties??await native.properties(signal),direction=JSON.parse((saved?.view??await native.view(signal)).j2000),original={location:{name:s.location.name,planet:s.location.planet,latitude:s.location.latitude,longitude:s.location.longitude,altitude:s.location.altitude},julianDay:s.time.jday,fov:s.view.fov,direction,properties:Object.fromEntries(Object.keys({...BASE,'SolarSystem.labelsDisplayed':true,'Satellites.flagLabelsVisible':false,'Satellites.flagOrbitLines':false,'Exoplanets.flagShowExoplanetsDesignations':true,'Oculars.selectedTelescopeIndex':0,'Oculars.selectedOcularIndex':0,'Oculars.selectedCCDIndex':0,'Oculars.selectedLensIndex':-1,'Oculars.selectedCCDRotationAngle':0,'Oculars.flagHideGridsLines':false,'StelSkyCultureMgr.currentSkyCultureID':'modern','StelSkyDrawer.lightPollutionLuminance':0,'MilkyWay.flagMilkyWayDisplayed':true,...(['reveal','star_cluster'].includes(id)?{'GridLinesMgr.galacticGridColor':null,'GridLinesMgr.galacticGridDisplayed':false}:{}),'GridLinesMgr.equatorGridColor':[.2,.3,.8],'LandscapeMgr.flagLandscapeUseTransparency':false,'LandscapeMgr.landscapeTransparency':.5}).filter(k=>p[k]?.isWritable).map(k=>[k,CONTROL_SPECS[k]?.type==='array'&&typeof p[k].value==='string'?JSON.parse(p[k].value):p[k].value]))};
  if(!Number.isFinite(original.fov)||original.fov<NATIVE_MIN_FOV_DEG||original.fov>120)throw Error(`The starting view is outside the supported ${NATIVE_MIN_FOV_DEG}–120° scenario range. Reset the view first.`);
  if(['satellite','sunrise-year'].includes(id)&&p['StelMovementMgr.equatorialMount']?.isWritable)original.properties['StelMovementMgr.equatorialMount']=p['StelMovementMgr.equatorialMount'].value;
+ if(id==='sunrise-year'){
+  original.horizontal=JSON.parse((await native.horizontalView(signal)).altAz);original.live=s.time.isTimeNow;original.tracking=p['StelMovementMgr.tracking']?.value===true;
+  const selected=await native.selected(signal);original.selection=selected.selected?selected.info.name:null;
+  if(selected.selected&&!original.selection)throw Error('Clear the unnamed selection before starting a sunrise year.');
+ }
  if(id==='sunrise-year')for(const key of [...Object.keys(p).filter(k=>/^GridLinesMgr\..*Displayed$/.test(k)),'SolarSystem.planetsDisplayed','LandscapeMgr.cardinalPointsDisplayed'])if(p[key]?.isWritable)original.properties[key]=p[key].value;
  if(['star_cluster','future-sky'].includes(id))for(const key of [...Object.keys(id==='star_cluster'?CLUSTER_SETTINGS:FUTURE_SETTINGS),...Object.keys(p).filter(k=>/^GridLinesMgr\..*Displayed$/.test(k))])if(p[key]?.isWritable)original.properties[key]=p[key].value;
  const plan={id,title:scenarios[id].title,original,scenes:[],measurements:[],sources:[],explanations:[],limitations:[],evidence:[],plugins:Object.fromEntries(Object.entries(installed).filter(([k])=>['Oculars','Exoplanets','Supernovae','Satellites'].includes(k)).map(([k,v])=>[k,{loaded:v.loaded,version:v.info.version}]))};
@@ -80,6 +90,7 @@ export async function buildScenario(id,context,native,signal){
  try{
  if(id==='sunrise-year'){
   await native.scenarioLocation(EARTH(context),signal);
+  await native.sunriseCamera({azimuthDeg:90,altitudeDeg:4,fov:75},signal);
   await prepareSunriseYear(plan,context,native,signal);
  }else if(id==='reveal'){
   const v=JSON.parse((await native.horizontalView(signal)).altAz),length=Math.hypot(...v);

@@ -35,11 +35,11 @@ Use the exact editable drafts below. This is the featured application picker, no
 
 ### 3. Next Stop: Mars
 
-> Find a low-energy opportunity to travel from Earth to Mars after today. Compare departure dates, show the flight path, and animate the journey. Explain why we must aim for where Mars will be when we arrive.
+> Find how soon we could leave Earth on a modeled flight path to Mars after today. Show the earliest sampled departure with a checked intercept and animate the journey. Explain why we must aim for where Mars will be when we arrive.
 
-**Do / watch:** Let the agent compare departure dates. Point to the chosen departure and arrival, then follow the flight dashboard until the arrival card appears. Ask where Mars was at launch versus where it is when the spacecraft arrives. Replay rather than claiming the first candidate won.
+**Do / watch:** Let the agent check departure dates chronologically from Ask UTC. Point to the chosen departure and arrival, then follow the flight dashboard until the arrival card appears. Ask where Mars was at launch versus where it is when the spacecraft arrives. Replay the first qualifying sampled departure; speed score ranks routes on that day.
 
-**Say why:** A low-energy transfer aims at a moving target. Good Earth–Mars geometry recurs about every 26 months; that is not the trip duration. A bounded search over three years does not establish a global optimum.
+**Say why:** A modeled intercept aims at a moving target. Good Earth–Mars geometry recurs about every 26 months; that is not the trip duration. A bounded search over three years does not establish a global optimum.
 
 **What made the result; what it cannot show:** CPU tools use manifest-pinned JPL Horizons state vectors, solve heliocentric Lambert transfers, rank candidates and independently propagate the chosen Sun-only route. Check endpoint miss, step-halving, arrival velocity and energy/angular-momentum residuals before reporting. A separate owned native Stellarium renderer/profile visualizes the synthetic spacecraft and planets; neither the trajectory nor the search comes from the language model. The ordinary sky is preserved. Intercept, not capture, landing, launch ascent or operational mission design. `core/astronomy/{mars-transfer,lambert}.mjs`, `datasets/mars/manifest.json`, `docs/mars-native-proof.md`.
 

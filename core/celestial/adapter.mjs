@@ -107,6 +107,16 @@ export function stellariumAdapter({transport=fetch}={}){
     scenarioFov:(fov,signal)=>{if(!Number.isFinite(fov)||fov<NATIVE_MIN_FOV_DEG||fov>120)throw Error('Invalid saved scenario field of view.');return request('main/fov',{fov},true,signal);},
     setFov:(fov,signal)=>{if(!Number.isFinite(fov)||fov<.1||fov>120)throw Error('Invalid field of view.');return request('main/fov',{fov},true,signal);},
     resetCamera:()=>{camera=null;},
+    // Establish vertical up in the local mount before the solver changes dates.
+    sunriseCamera:async({azimuthDeg,altitudeDeg,fov},signal)=>{
+      if(![azimuthDeg,altitudeDeg,fov].every(Number.isFinite)||azimuthDeg<0||azimuthDeg>180||altitudeDeg!==4||fov<75||fov>120)throw Error('Invalid sunrise horizon camera.');
+      camera=null;await request('main/move',{x:0,y:0},true,signal);
+      await request('main/focus',{target:'',mode:'mark'},true,signal);
+      await request('scripts/direct',{code:'StelMovementMgr.setMountMode(0);StelMovementMgr.setFlagTracking(false);StelMovementMgr.setFlagLockEquPos(false);StelMovementMgr.lookEast(true);'},true,signal);
+      await request('main/view',{az:(180-azimuthDeg)*Math.PI/180,alt:altitudeDeg*Math.PI/180,ref:'off'},true,signal);
+      await request('main/fov',{fov},true,signal);
+    },
+    restoreSunriseSelection:(name,tracking)=>request('main/focus',{target:validateCatalogName(name),mode:tracking?'center':'mark'},true),
     levelHorizon:signal=>request('scripts/direct',{code:'(function(){var alt=core.getViewAltitudeAngle();var az=core.getViewAzimuthAngle();core.setMountMode("azimuthal");StelMovementMgr.setFlagTracking(false);core.moveToAltAzi(alt+"d",az+"d",0);})();'},true,signal),
     satelliteRate:active=>{
       if(typeof active!=='boolean')throw Error('Choose play or pause for the prepared ISS pass.');
@@ -138,9 +148,9 @@ export function stellariumAdapter({transport=fetch}={}){
     },
     info:(name,signal)=>{object(name);return request('objects/info',{name,format:'json'},false,signal);},
     time:async(jd,signal)=>{if(!Number.isFinite(jd)||jd<2451544.5||jd>2488434.5)throw Error('Time is outside 2000–2100.');await request('main/time',{time:jd,timerate:0},true,signal);await new Promise(resolve=>setTimeout(resolve,350));signal?.throwIfAborted();return {ok:true};},
-    restoreClusterCamera:async(v,equatorial)=>{
+    restoreClusterCamera:async(v,equatorial,{level=false}={})=>{
       if(!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite))throw Error('Invalid original cluster camera.');
-      await request('scripts/direct',{code:'core.setMountMode("azimuthal");StelMovementMgr.setFlagTracking(false);StelMovementMgr.lookZenith(180);'} ,true);
+      await request('scripts/direct',{code:'core.setMountMode("azimuthal");StelMovementMgr.setFlagTracking(false);'+(level?'StelMovementMgr.lookEast(true);':'StelMovementMgr.lookZenith(180);')} ,true);
       const az=Math.atan2(v[1],v[0]),alt=Math.atan2(v[2],Math.hypot(v[0],v[1]));let correction=0;
       for(let i=0;i<3;i++){
         await request('main/view',{az,alt:alt+correction,ref:'off'},true);await delay(400);

@@ -50,10 +50,10 @@ export function initCelestialApplication(){
  const help=$('celestial-example-help'),defaultHelp=help.textContent;
  command.addEventListener('change',()=>{
   const text=command.value;if(!text)return;
-  select.value='';select.dispatchEvent(new CustomEvent('change',{detail:'command-draft'}));
+  const previous=select.value;select.value='';select.dispatchEvent(new CustomEvent('command-draft',{detail:{previous}}));
   help.textContent=defaultHelp;$('prompt').value=text;$('prompt').dispatchEvent(new Event('input'));
  });
- select.addEventListener('change',e=>{if(e.detail!=='command-draft')command.value='';});
+ select.addEventListener('change',e=>{if(!['command-draft','command-ask'].includes(e.detail))command.value='';});
  document.addEventListener('celestial-home',()=>{command.value='';});
  mountJournal(content);
  const scenarios=group('Investigations & observing context',$('celestial-controls'),$('celestial-question-help'));

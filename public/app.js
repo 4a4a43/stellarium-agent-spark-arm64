@@ -32,14 +32,25 @@ function retireExperiment(home=false,defer=false){
  clearInterval(activityInterval);activityInterval=null;
  clearJournal();
  const owner=++generation;const hostReservation=Boolean(result?.mission==='mars-transfer'||result?.scenario?.id==='reveal'||lensPublished);
- lensPublished=false;releases.push(...releaseExperiment({home}));
+ lensPublished=false;releases.push(...releaseExperiment({home,keepStream:defer&&askPending}));
  if(askPending)marsRequest?.abort();
  if(!home&&(askPending||hostReservation))releases.push(settlePreviousSky);askPending=false;marsRequest=null;
  lockControls(false);$('runtime').textContent='CELESTIAL EXPLORER / LOCAL PLANETARIUM';$('celestial-mars-cancel').hidden=true;$('trace').setAttribute('aria-busy','false');
  return {owner,drain:defer?null:drainReleases()};
 }
+// A published experiment owns its visible renderer until an explicit handoff.
+let commandNeedsRelease=false;
+if(isCelestialApplication)$('celestial-example').addEventListener('command-draft',event=>{
+ if(askPending||busy){
+  // Invalidate the outstanding owner now, including a run waiting on release.
+  $('celestial-example').dispatchEvent(new CustomEvent('change',{detail:'command-draft'}));
+ }else if(event.detail.previous||result?.scenario||result?.mission==='mars-transfer'||lensPublished){
+  commandNeedsRelease=true;
+ }
+});
 if(isCelestialApplication)$('celestial-example').addEventListener('change',event=>{
- const draft=event.detail==='command-draft';
+ commandNeedsRelease=false;
+ const draft=event.detail==='command-draft'||event.detail==='command-ask';
  const {owner,drain}=retireExperiment(false,draft);
  if(draft){resetSky();celestialCost.reset();}
  drain?.catch(e=>{if(owner===generation)$('error').textContent='Could not release previous experiment: '+e.message+' Retry with Ask.';});
@@ -148,6 +159,7 @@ for (const button of document.querySelectorAll('[data-view]')) button.addEventLi
 async function run() {
   if(demo==='celestial'&&(celestialDictationBusy()||$('celestial-home').disabled))return;
   if (busy||demo==='mechanical'||demo==='astronomy'&&!observations) return;
+  if(commandNeedsRelease)$('celestial-example').dispatchEvent(new CustomEvent('change',{detail:'command-ask'}));
   const owner=generation;
   if(isCelestialApplication&&releases.length){lockControls(true);try{await drainReleases();}catch(e){if(owner===generation)$('error').textContent='Could not release previous experiment: '+e.message+' Retry with Ask.';return;}finally{if(owner===generation)lockControls(false);}if(owner!==generation)return;}
   if(demo==='celestial'&&askGravity&&['gravity_playground','gravitational_lensing'].includes($('celestial-example').value)){
@@ -289,7 +301,7 @@ canvas.addEventListener('pointerleave', draw);
 new ResizeObserver(draw).observe(canvas);
 await fetch('/api/status').then(r => r.json()).then(s => {sampleCount=s.observationSamplesPerKind||1;localAgentEnabled=s.mode.startsWith('Local model');updateSampleLabel(); $('mode').textContent = s.mode; if (localAgentEnabled) $('controller-note').textContent = 'The local agent selects approved tools and reads their results. Controls set the experiment inputs. A report is accepted only after scientific validation.'; }).catch(() => {});
 const startupMode=$('mode').textContent;
-initCelestial(()=>{if(demo==='celestial')resetSky();},()=>retireExperiment(true).drain);
+initCelestial(()=>{if(demo==='celestial')resetSky();},()=>{commandNeedsRelease=false;return retireExperiment(true).drain;});
 
 // Homepage entry points share the demo navigation lifecycle.
 for(const button of document.querySelectorAll('[data-open-demo]'))button.addEventListener('click',()=>$(button.dataset.openDemo).click());

@@ -376,6 +376,7 @@ export const server = http.createServer(async (req, res) => {
     }
     if(req.method==='GET'&&url.pathname==='/api/celestial/journal'){res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(latestJournal?.id===url.searchParams.get('id')?latestJournal.events:[]));return;}
     if (req.method === 'POST' && url.pathname === '/api/run') {
+      const askUtc=new Date().toISOString();
       const body = await readJsonBody(req);
       if (!['astronomy', 'orbital', 'galaxy','celestial'].includes(body.demo)) throw new Error('Choose a valid demo.');
       if (typeof body.prompt !== 'string' || body.prompt.length > 4000) throw new Error('Prompt must contain at most 4,000 characters.');
@@ -434,6 +435,7 @@ export const server = http.createServer(async (req, res) => {
           hasPlayback:Boolean(editSession.plan)
         }:null;
         investigation=await runInvestigation(body,{
+          ...(marsMission?{marsAskUtc:askUtc}:{}),
           ...(clusterStart?{native:Object.assign(stellariumAdapter(),{clusterStart})}:{}),model,onSurveyProgress,sceneContext,...(journal?{onJournalAction:recordStep,onToolEvent:e=>recordStep(e.tool,e.status)}:{}),signal:marsRunController?.signal,
           onPreviewChange:visible=>{previewDuringRun=visible===true;},
           onSceneChange:change=>{

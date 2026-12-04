@@ -1,5 +1,7 @@
 # Celestial Explorer — Spark ARM64 test handoff
 
+**Windows RTX Spark?** Use the Windows tester, not this DGX Linux quickstart. See [Windows ARM64 bootstrap and stop conditions](docs/WINDOWS-ARM64.md). [Lensing presenter card](docs/LENSING-SCIENCE-VALIDATION.md).
+
 This is the browser canvas from the `celestial-browser-polish` working tree, not a packaged planetarium. The canvas and Discovery Engine share a loopback Node server. Seeing the picker does not mean a telescope view, model or GPU kernel is running.
 
 ## First launch on Spark (Linux arm64)

@@ -58,10 +58,10 @@ async function exercise(){await import('/app.js');const mode=new URLSearchParams
   const cmd=q('#celestial-command'), text=cmd.options[1].value;
   for(const id of keys)for(const pending of [false,true]){
    const n=asks().length;select(id);const release=pending?hold('ask'):null;click();await until(()=>asks().length===n+1,'source Ask');if(!pending)await result(id,n+1);
-   const start=events.length;cmd.selectedIndex=1;cmd.dispatchEvent(new Event('change'));await delay(50);clean('command');check(q('#prompt').value===text&&!picker().value,'incorrect command draft');
+   const start=events.length;cmd.selectedIndex=1;cmd.dispatchEvent(new Event('change'));await delay(50);if(pending)clean('command');else check(fresh(id),'published view removed on draft');check(q('#prompt').value===text&&!picker().value,'incorrect command draft');
    check(!events.slice(start).some(e=>['ask','restore','home','handoff','close'].includes(e.kind)),'native operation on command pick');
    if(release){release();await delay(40);clean('command');check(q('#prompt').value===text,'late response replaced command');}
-   click();await until(()=>asks().length===n+2&&!q('#run').disabled,'command Ask');check(asks().at(-1).prompt===text&&!asks().at(-1).scenarioToken,'experiment leaked into command');rows.push({id,pending,pass:true,events:events.slice(start)});
+   click();await until(()=>asks().length===n+2&&!q('#run').disabled,'command Ask');check(asks().at(-1).prompt===text&&!asks().at(-1).scenarioToken,'experiment leaked into command');const beforeAsk=events.slice(start,events.lastIndexOf(asks().at(-1)));check(beforeAsk.some(e=>e.kind===(pending||id===keys[5]?'retired':'released')),'missing release acknowledgement before command');rows.push({id,pending,pass:true,events:events.slice(start)});
   }return;
  }
  if(mode==='journal'||mode==='journal-reduced'){

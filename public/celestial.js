@@ -30,11 +30,11 @@ function viewNotice(target){
   notice.hidden=(!target||target.altitudeDeg>=0)&&!ideal;
   if(!notice.hidden)notice.textContent=(target?.altitudeDeg<0?target.name+' is below the geometric horizon ('+target.altitudeDeg.toFixed(1)+'°). ':'')+(ideal?'Idealized view · '+(render.ground===false?'ground off · ':'')+(render.atmosphere===false?'atmosphere off · ':'')+'Display changes do not make below-horizon objects observable.':'Its direction is centered, but terrain may hide it. Change the UTC time to explore another observing moment.');
 }
-export const celestialRequest=()=>({...(isMarsMissionPrompt($('prompt').value)?{marsLaunchDate:$('mars-launch-today').checked?undefined:$('mars-launch-date').value}:Object.hasOwn(scenarios,$('celestial-example').value)?{scenario:$('celestial-example').value}:{...scenarioContinuation(),...(lastReport?.continuationToken?{scenarioToken:lastReport.continuationToken}:{})}),mission:'night-sky',site:$('celestial-site').value,...($('celestial-site').value==='custom'?{observer:customObserver}:{}),...skyClock.request(),minAltitude:Number($('celestial-altitude').value)});
+export const celestialRequest=()=>({...(isMarsMissionPrompt($('prompt').value)?{marsLaunchDate:$('mars-launch-today').checked?undefined:$('mars-launch-date').value}:Object.hasOwn(scenarios,$('celestial-example').value)?{scenario:$('celestial-example').value}:$('celestial-command')?.value?{}:{...scenarioContinuation(),...(lastReport?.continuationToken?{scenarioToken:lastReport.continuationToken}:{})}),mission:'night-sky',site:$('celestial-site').value,...($('celestial-site').value==='custom'?{observer:customObserver}:{}),...skyClock.request(),minAltitude:Number($('celestial-altitude').value)});
 export function prepareCelestialRun(){
  const mars=isMarsMissionPrompt($('prompt').value);
  if(marsView?.active&&!isExplainQuestion($('prompt').value)&&isMarsEditPrompt($('prompt').value)){
-  marsView.pause();$('error').textContent='Trajectory editing is not implemented. This lesson uses fixed search bounds and a combined-excess-speed objective. Your paused mission is preserved; no agent call was made. Use the timeline or rerun Next Stop: Mars.';return null;
+  marsView.pause();$('error').textContent='Trajectory editing is not implemented. New searches prioritize the earliest validated sampled day, then combined excess speed on that day. Your paused mission is preserved; no agent call was made. Use the timeline or rerun Next Stop: Mars.';return null;
  }
  if(mars)marsView?.clear();else if(marsView?.active&&!isExplainQuestion($('prompt').value))marsView.close();
  return mars;
@@ -119,7 +119,7 @@ async function homeSky({startup=false,retire}={}){
 }
 async function refresh(){
   if(!active||document.hidden||refreshing||homeSyncing)return;
-  if(marsView?.active||isCelestialApplication&&$('celestial-example').value==='gravitational_lensing'){skyStream?.stop();schedule(500);return;}
+  if(marsView?.active||isCelestialApplication&&document.body.classList.contains('lens-selected')){skyStream?.stop();schedule(500);return;}
   refreshing=true;
   try{
     if(running){
@@ -149,7 +149,7 @@ async function refresh(){
   }catch(e){cachedStatus=null;skyStream.stop();frameTimes=[];$('celestial-frame-status').textContent='Live view paused: '+e.message;}
   finally{refreshing=false;schedule(running?250:500);}
 }
-export function releaseExperiment(options){skyStream?.dispose();$('celestial-frame').hidden=true;delete $('celestial-frame').dataset.captureAt;return [releaseScenario(options),marsView?.release()].filter(Boolean);}
+export function releaseExperiment(options){if(!options.keepStream){skyStream?.dispose();$('celestial-frame').hidden=true;delete $('celestial-frame').dataset.captureAt;}return [releaseScenario(options),marsView?.release()].filter(Boolean);}
 export function resetCelestial(){marsView?.clear();stopScenario();lastReport=null;skyInspector?.close();$('celestial-results').replaceChildren();$('celestial-results').hidden=true;$('celestial-export').hidden=true;viewNotice(null);}
 export function renderCelestial(report){
   // An explicit, validated native scenario now owns the sky. A cold-start
