@@ -9,10 +9,13 @@ Prerequisites: Windows 11 running natively on ARM64; NVIDIA's Windows ARM64 driv
 Use the [private release](https://github.com/4a4a43/celestial-test-spark-arm64/releases/tag/spark-windows-arm64-v1.0.0) while signed in to GitHub. Download its named assets (not the automatically generated source archives) into one directory. With an authenticated GitHub CLI, these commands fetch exactly those named assets:
 
 ```powershell
-git clone --branch spark-windows-arm64-v1.0.0 --depth 1 https://github.com/4a4a43/celestial-test-spark-arm64.git
+$release = 'spark-windows-arm64-v1.0.0'
+$pin = gh release view $release --repo 4a4a43/celestial-test-spark-arm64 --json targetCommitish --jq .targetCommitish
+if ($LASTEXITCODE -or $pin -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot read the release commit pin' }
+git clone --branch $release --depth 1 https://github.com/4a4a43/celestial-test-spark-arm64.git
+if ($LASTEXITCODE) { throw 'Clone failed' }
 cd celestial-test-spark-arm64
-git rev-parse HEAD  # compare the full SHA with the release notes
-if ($LASTEXITCODE) { throw 'Cannot verify checkout' }
+if ((git rev-parse HEAD) -cne $pin -or $LASTEXITCODE) { throw 'Checkout did not match the release' }
 gh release download spark-windows-arm64-v1.0.0 --repo 4a4a43/celestial-test-spark-arm64 --dir .local/release-assets
 if ($LASTEXITCODE) { throw 'Release asset download failed' }
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-spark-arm64.ps1 -AssetDirectory .local/release-assets -InstallDependencies

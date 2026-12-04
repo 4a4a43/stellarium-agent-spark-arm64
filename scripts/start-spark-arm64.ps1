@@ -39,7 +39,7 @@ if ($VerifyOnly) { return }
 
 function RunInstaller([string]$Path, [string]$Publisher) {
   $signature=Get-AuthenticodeSignature -LiteralPath $Path
-  if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch $Publisher) {
+  if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -cne $Publisher) {
     throw "Installer signature verification failed: $Path"
   }
   $p=Start-Process -FilePath $Path -Wait -PassThru
@@ -58,7 +58,7 @@ $qtHash='4179dee57cad09753552f60e5e716da3bd1e531e9073554947dedcd19fa80abb'
 $cfgHash='bd82ac2f81d6a94dacaffeda11dc4f1c6f1bf5caebb84067fa3e17d2643f3c4e'
 if (!(Test-Path -LiteralPath (Join-Path $StellariumDirectory 'stellarium.exe'))) {
   if (!$InstallDependencies) { throw 'Run again with -InstallDependencies to install bundled Stellarium, or point -StellariumDirectory to the existing 26.3 ARM64 installation.' }
-  RunInstaller (Join-Path $assets $pins.stellarium.asset) 'Stellarium'
+  RunInstaller (Join-Path $assets $pins.stellarium.asset) 'SignPath Foundation'
 }
 CheckFile (Join-Path $StellariumDirectory 'stellarium.exe') $stellariumHash
 CheckFile (Join-Path $StellariumDirectory 'Qt6Core.dll') $qtHash
@@ -123,7 +123,7 @@ try {
   }
   if (!(Test-Path -LiteralPath $OllamaExe)) {
     if (!$InstallDependencies) { throw 'Run again with -InstallDependencies to install bundled Ollama, or set -OllamaExe.' }
-    RunInstaller (Join-Path $assets $pins.ollama.asset) 'Ollama'
+    RunInstaller (Join-Path $assets $pins.ollama.asset) 'Ollama Inc.'
   }
   CheckArm64 $OllamaExe
   $ollamaListening=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 11434)
