@@ -146,7 +146,7 @@ try {
   }
   $env:LOCAL_MODEL=$pins.ollama.tag; $env:CELESTIAL_REQUIRE_OWNED='1'; $env:CELESTIAL_ISOLATED_PREVIEW='1'
   $env:CELESTIAL_LENS_NVIDIA_VARIANT='1'; $env:PORT=[string]$Port
-  Write-Host "Open http://127.0.0.1:$Port/celestial-app in native Edge or Chrome. Ctrl+C stops this launcher."
+  Write-Host "Open http://127.0.0.1:$Port/celestial-app in the Hermes Desktop Preview pane. Ctrl+C stops this launcher."
   & $stagedNode server.mjs
   if ($LASTEXITCODE) { throw "Celestial server returned exit $LASTEXITCODE." }
 } finally {
