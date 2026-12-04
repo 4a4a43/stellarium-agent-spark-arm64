@@ -1,6 +1,6 @@
-import {stellariumAdapter} from '../celestial/adapter.mjs';
-import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
-import {explanations,lookupExplanations} from '../../datasets/celestial/explanations.mjs';
+import {stellariumAdapter} from '../stellarium-agent/adapter.mjs';
+import {objectSchema,validateArguments} from '../stellarium-agent/control-schema.mjs';
+import {explanations,lookupExplanations} from '../../datasets/stellarium-agent/explanations.mjs';
 
 export function createExplanationTools(request,{native=stellariumAdapter(),signal,sceneContext}={}){
  const state={complete:false,result:null};let phase=0,context,selectedName='',matches=[],contextWarning;

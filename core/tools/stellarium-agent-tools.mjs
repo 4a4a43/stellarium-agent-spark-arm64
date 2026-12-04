@@ -1,6 +1,6 @@
-import {stellariumAdapter,TARGETS} from '../celestial/adapter.mjs';
-import {validateCelestialRequest,targetMeasurement,assertObserver} from '../celestial/science.mjs';
-import {planQuestion,researchResult} from '../celestial/questions.mjs';
+import {stellariumAdapter,TARGETS} from '../stellarium-agent/adapter.mjs';
+import {validateCelestialRequest,targetMeasurement,assertObserver} from '../stellarium-agent/science.mjs';
+import {planQuestion,researchResult} from '../stellarium-agent/questions.mjs';
 const define=(name,description)=>({type:'function',function:{name,description,parameters:{type:'object',properties:{},additionalProperties:false}}});
 export function createCelestialTools(request,{native=stellariumAdapter(),signal}={}){
   const context=validateCelestialRequest(request),question=planQuestion(request.prompt),state={result:null,complete:false,validated:false},completed=new Set();

@@ -1,5 +1,5 @@
 {
-  "name": "celestial-test-windows-5090",
+  "name": "stellarium-agent",
   "private": true,
   "type": "module",
   "engines": {

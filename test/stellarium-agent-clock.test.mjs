@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {computerClock,validateClockRequest,REAL_TIME_RATE} from '../core/celestial/clock.mjs';
-import {stellariumAdapter} from '../core/celestial/adapter.mjs';
+import {computerClock,validateClockRequest,REAL_TIME_RATE} from '../core/stellarium-agent/clock.mjs';
+import {stellariumAdapter} from '../core/stellarium-agent/adapter.mjs';
 test('computer clock converts the current instant to Julian days and normal native rate',()=>{
  const reference=Date.UTC(2000,0,1,12);assert.equal(computerClock(reference).julianDay,2451545);assert.equal(computerClock(reference).utc,'2000-01-01T12:00:00Z');assert.equal(REAL_TIME_RATE*86400,1);
  for(const ms of [Date.UTC(2026,9,22,12,0,0,456),Date.UTC(2024,1,29),Date.UTC(2100,11,31)])assert.ok(Math.abs((computerClock(ms).julianDay-2440587.5)*86400000-ms)<1);

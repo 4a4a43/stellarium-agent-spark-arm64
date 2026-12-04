@@ -24,7 +24,7 @@ export function createFutureSkyUI(scenario){
   document.dispatchEvent(new Event('celestial-scenario-changing'));const data=await (state.pending=request(body));if(state.cancelled)return;
   if(body.action==='restore'){journal?.fail(true);state.returned=true;state.playing=false;clearTimeout(timer);overlay.remove();for(const b of state.buttons)b.disabled=true;status.textContent='Returned to the starting sky and saved settings. Run the scenario again for another journey.';document.dispatchEvent(new CustomEvent('celestial-future-restored',{detail:data}));}
   else if(body.index!==undefined)draw(await request({action:'status'}));else draw(data);
- }catch(e){status.textContent=e.message;}finally{working=false;}}
+ }catch(e){status.textContent=e.message;}finally{state.pending=null;working=false;}}
  state.pause=()=>{if(!state.cancelled)void action({action:'pause'});};
  const detach=()=>{state.cancelled=true;state.playing=false;clearTimeout(timer);overlay.remove();};
  state.detach=detach;

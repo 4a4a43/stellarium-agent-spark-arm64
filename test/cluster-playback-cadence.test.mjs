@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as runtime from '../core/celestial/future-sky.mjs';
+import * as runtime from '../core/stellarium-agent/future-sky.mjs';
 
 test('Hyades render time counts toward the next frame budget', () => {
   assert.equal(typeof runtime.clusterFrameWaitMs, 'function');

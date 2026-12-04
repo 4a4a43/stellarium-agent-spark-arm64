@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stellariumAdapter} from '../core/celestial/adapter.mjs';
-import {futureRollAngles} from '../core/celestial/future-sky-camera.mjs';
+import {stellariumAdapter} from '../core/stellarium-agent/adapter.mjs';
+import {futureRollAngles} from '../core/stellarium-agent/future-sky-camera.mjs';
 
 // Recorded native J2000 degrees and fixed comparison center, review 2026-11-19.
 const stars={Dubhe:[165.92657,61.74659],Merak:[165.45869,56.37884],Phecda:[178.45438,53.69157],Megrez:[183.85216,57.02942],Alioth:[193.50186,55.95706],Mizar:[200.97540,54.92299],Alkaid:[206.87653,49.31163]};

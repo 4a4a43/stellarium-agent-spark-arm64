@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as nativeView from '../public/celestial-mars-native.js';
+import * as nativeView from '../public/stellarium-agent-mars-native.js';
 
 test('native Mars telemetry refreshes promptly while the flight is moving', () => {
   assert.equal(typeof nativeView.marsNativeStatusDelay, 'function');

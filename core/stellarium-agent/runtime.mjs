@@ -43,7 +43,7 @@ export function launchStellarium(){
   const isolated=cfg.slice(0,start)+'[plugins_load_at_startup]\nRemoteControl = true\nOculars = true\nExoplanets = true\nSatellites = true\nSupernovae = true\n'+cfg.slice(end)+`\n[RemoteControl]\nautostart = true\nport = ${skyPort}\nuse_password = true\npassword = ${credential()}\nenable_cors = false\nmin_threads = 1\nmax_threads = 4\n`;
   const offline=isolated+'\n[Exoplanets]\nupdates_enabled=false\nenable_at_startup=false\n[Satellites]\nupdates_enabled=false\nlast_update=2026-06-24T11:02:20\nshow_satellite_hints=false\nshow_satellite_labels=false\norbit_line_flag=false\n[Supernovae]\nupdates_enabled=false\n';
   mkdirSync(new URL('modules/Oculars/',profile),{recursive:true});
-  writeFileSync(new URL('modules/Oculars/ocular.ini',profile),readFileSync(new URL('../../datasets/celestial/scenario-optics.ini',import.meta.url)));
+  writeFileSync(new URL('modules/Oculars/ocular.ini',profile),readFileSync(new URL('../../datasets/stellarium-agent/scenario-optics.ini',import.meta.url)));
   writeFileSync(new URL('config.ini',profile),offline);
   // This interactive renderer must remain drawable; hidden/minimized rendering
   // is not qualified. The future desktop capture shell owns its presentation.

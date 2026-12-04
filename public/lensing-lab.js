@@ -1,4 +1,4 @@
-import {isolateStageGestures} from './celestial-controls.js';
+import {isolateStageGestures} from './stellarium-agent-controls.js';
 import {beginJournal} from './investigation-journal.js';
 import {liveLens} from './lensing-live.js';
 import {geometry,lensGPU,fieldGeometry} from './lensing-map.js';

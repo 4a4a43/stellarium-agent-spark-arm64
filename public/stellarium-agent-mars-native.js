@@ -1,4 +1,4 @@
-import {createSkyStream} from './celestial-stream.js';
+import {createSkyStream} from './stellarium-agent-stream.js';
 // Browser controls carry identities and bounded presentation inputs only.
 // Route states and native commands remain on the host. A generation prevents late results
 // from resurrecting a closed or replaced mission.

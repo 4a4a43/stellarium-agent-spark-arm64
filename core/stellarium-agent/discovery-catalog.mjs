@@ -1,4 +1,4 @@
-import targets from '../../datasets/celestial/discovery-targets.json' with {type:'json'};
+import targets from '../../datasets/stellarium-agent/discovery-targets.json' with {type:'json'};
 export const discoveryTargets=targets;
 export function discoveryTarget(name){
  if(/^(?:2026\s*)?ed\s*138$/i.test(name.trim()))return targets.ed138;

@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 // Reference capture is provided only by the host owning the ordinary sky.
-import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
+import {objectSchema,validateArguments} from '../stellarium-agent/control-schema.mjs';
 import {planGravity,unavailable} from './gravity-agent.mjs';
 
 const inputs=objectSchema({prompt:{type:'string',minLength:1,maxLength:2000},preset:{enum:['small','medium'],type:'string'},seed:{type:'integer',minimum:0,maximum:0xffffffff}},['prompt']);

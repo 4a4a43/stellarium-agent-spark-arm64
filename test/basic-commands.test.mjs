@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {basicCommands} from '../public/basic-commands.js';
-import {viewRequests} from '../core/celestial/view-intent.mjs';
+import {viewRequests} from '../core/stellarium-agent/view-intent.mjs';
 const expected=[
   "Show the galactic grid, remove the atmosphere, and get rid of the ground.",
   "turn on the constellation lines, boundaries, and labels.",

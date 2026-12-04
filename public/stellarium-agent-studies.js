@@ -1,4 +1,4 @@
-import {scenarios} from './celestial-scenarios.js';
+import {scenarios} from './stellarium-agent-scenarios.js';
 import {MARS_PROMPT} from './mars-scenario.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const svgEl=(name,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs||{}))n.setAttribute(k,String(v));return n;};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as ui from '../public/celestial-future-sky.js';
+import * as ui from '../public/stellarium-agent-future-sky.js';
 
 test('Today and future compare endpoints without releasing the native scenario', () => {
   assert.equal(typeof ui.futureSkyComparison, 'function');

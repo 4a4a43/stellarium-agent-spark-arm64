@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as runtime from '../core/celestial/mars-native-runtime.mjs';
+import * as runtime from '../core/stellarium-agent/mars-native-runtime.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 

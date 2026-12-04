@@ -1,9 +1,9 @@
-import {isolateStageGestures} from './celestial-controls.js';
+import {isolateStageGestures} from './stellarium-agent-controls.js';
 import {basicCommands} from './basic-commands.js';
 import {mountJournal} from './investigation-journal.js';
 // An alternate shell around the existing controls and native viewer, not another agent/runtime.
 import {installLens} from './lensing-lab.js';
-export const isCelestialApplication=(globalThis.location?.pathname||'').replace(/\/$/,'')==='/celestial-app';
+export const isCelestialApplication=['/stellarium-agent','/celestial-app'].includes((globalThis.location?.pathname||'').replace(/\/$/,''));
 const $=id=>document.getElementById(id);
 const element=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node;};
 // Canonical registry for companion experiments. Implementation is not a device capability.
@@ -18,10 +18,10 @@ export const experimentRegistry = Object.freeze([
 
 export function initCelestialApplication(){
  if(!isCelestialApplication)return;
- document.body.classList.add('celestial-app');document.title='Celestial Explorer';
+ document.body.classList.add('celestial-app');document.title='Stellarium Agent';
  const panel=$('mission-panel'),heading=panel.querySelector('.panel-heading'),query=document.querySelector('.celestial-query-bar');
- panel.setAttribute('role','complementary');panel.setAttribute('aria-label','Local astronomy agent');
- $('investigation-title').textContent='Local agent';$('celestial-tools-close').setAttribute('aria-label','Close agent sidecar');
+ panel.setAttribute('role','complementary');panel.setAttribute('aria-label','Stellarium Agent');
+ $('investigation-title').textContent='Stellarium Agent';$('celestial-tools-close').setAttribute('aria-label','Close agent sidecar');
  heading.append($('celestial-agent-status'),$('celestial-tools-close'));
  const content=element('div','celestial-app-sidecar-content');panel.append(content);
  const group=(title,...nodes)=>{const details=element('details','celestial-app-section'),summary=element('summary',null,title);details.append(summary,...nodes);content.append(details);return details;};

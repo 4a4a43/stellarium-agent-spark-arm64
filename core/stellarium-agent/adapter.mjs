@@ -228,6 +228,8 @@ export function stellariumAdapter({transport=fetch}={}){
     location:(site,signal)=>{if(!Number.isFinite(site.latitude)||Math.abs(site.latitude)>90||!Number.isFinite(site.longitude)||Math.abs(site.longitude)>180)throw Error('Invalid Earth observer.');return request('location/setlocationfields',{planet:'Earth',latitude:site.latitude,longitude:site.longitude,altitude:site.altitude||0,name:site.name},true,signal);},
     focus:(name,fov=25,signal)=>{object(name);if(!TARGETS.includes(name)||!Number.isFinite(fov)||fov<1||fov>100)throw Error('Invalid target or field of view.');return request('main/focus',{target:name,mode:'center'},true,signal).then(()=>request('main/fov',{fov},true,signal));},
     // Fixed developer-authored capture only; never receives script text or paths.
-    capture:signal=>request('scripts/direct',{code:'core.setGuiVisible(false); core.screenshot("celestial-live", false, "", true, "jpg");'},true,signal)
+    capture:signal=>request('scripts/direct',{code:process.env.CELESTIAL_NATIVE_GUI==='1'
+      ? 'core.setGuiVisible(true); core.screenshot("celestial-live", false, "", true, "jpg");'
+      : 'core.setGuiVisible(false); core.screenshot("celestial-live", false, "", true, "jpg");'},true,signal)
   };
 }

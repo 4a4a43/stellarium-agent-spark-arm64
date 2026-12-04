@@ -1,9 +1,9 @@
 import {journalRun} from './investigation-journal.js';
 import {createMarsPlot} from './mars-plot.js';
 import {createMissionClock,missionTelemetry,MISSION_PLAYBACK_MS} from './mars-playback.js';
-import {createMarsNativeView} from './celestial-mars-native.js';
+import {createMarsNativeView} from './stellarium-agent-mars-native.js';
 import {initMarsSurface} from './mars-surface.js';
-import {organizedObjectInfo} from './celestial-inspector.js';
+import {organizedObjectInfo} from './stellarium-agent-inspector.js';
 const $=id=>document.getElementById(id);
 export function createCelestialMars({onClose}){
  let journal,autoOpen=false,player=null,plot=null,report=null,busy=false,nativeMode=false,nativeOpening=false,seekTimer=null,arrived=false,cameraPose={azimuth:0,elevation:1,fov:5};const reduced=matchMedia('(prefers-reduced-motion: reduce)'),view=$('celestial-mars-view'),details=$('celestial-mars-details'),viewport=document.querySelector('.celestial-viewport');
@@ -17,7 +17,7 @@ export function createCelestialMars({onClose}){
  const dashboard=$('mars-flight-dashboard'),instruments=$('mars-flight-instruments'),narrow=matchMedia('(max-width:650px)');
  instruments.open=!narrow.matches;narrow.addEventListener('change',()=>{instruments.open=!narrow.matches;});
  // Position the existing panels together without making them flex items of the sky.
- const overlay=location.pathname.replace(/\/$/,'')==='/celestial-app'?document.createElement('div'):null;
+ const overlay=location.pathname.replace(/\/$/,'')==='/stellarium-agent'?document.createElement('div'):null;
  if(overlay)overlay.className='mars-flight-overlay';
  function mountFlightPanels(host){
   if(overlay)host.append(overlay);

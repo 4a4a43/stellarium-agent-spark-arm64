@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createFrameCapture,completeJpeg} from '../core/celestial/frames.mjs';
+import {createFrameCapture,completeJpeg} from '../core/stellarium-agent/frames.mjs';
 const jpeg=()=>{const b=Buffer.alloc(120);b[0]=255;b[1]=216;b[118]=255;b[119]=217;return b;};
 test('native preview rejects truncated or oversized JPEG files',()=>{
   assert.ok(completeJpeg(jpeg()));assert.equal(completeJpeg(jpeg().subarray(0,119)),false);assert.equal(completeJpeg(Buffer.alloc(8_000_001)),false);

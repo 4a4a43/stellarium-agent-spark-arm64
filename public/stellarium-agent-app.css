@@ -20,7 +20,7 @@
 .rtx-ui .celestial-app-footer :is(#device-summary,#celestial-home,#celestial-expand){min-width:0;min-height:40px;margin:0;padding:5px 8px;color:#ece8df;background:#30302e;border:1px solid #66635e;border-radius:7px;font:500 12px/1.4 var(--font-sans)}
 .rtx-ui .celestial-app-footer #device-summary{display:flex;grid-column:1/-1;align-items:center;gap:8px;max-width:none;width:100%;justify-content:flex-start}
 .rtx-ui .celestial-app-footer #device-summary-text{display:inline;position:static;width:auto;height:auto;clip-path:none}
-.rtx-ui .celestial-app>#celestial-tools-toggle{position:fixed;z-index:16;top:max(10px,env(safe-area-inset-top));left:0;display:grid;place-items:center;box-sizing:border-box;width:var(--sidecar-handle-width);height:30px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid #454744;border-left:0;border-radius:0 6px 6px 0;background:#151715e6;color:#b8bbb5}
+.rtx-ui .celestial-app>#celestial-tools-toggle{position:fixed;z-index:16;bottom:max(10px,env(safe-area-inset-bottom));left:0;display:grid;place-items:center;box-sizing:border-box;width:var(--sidecar-handle-width);height:30px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid #454744;border-left:0;border-radius:0 6px 6px 0;background:#151715e6;color:#b8bbb5}
 .rtx-ui .celestial-app.celestial-tools-open>#celestial-tools-toggle{left:var(--sidecar-width)}
 .rtx-ui .celestial-app>#celestial-tools-toggle::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateX(-1px) rotate(-45deg)}
 .rtx-ui .celestial-app>#celestial-tools-toggle[aria-expanded=true]::before{transform:translateX(1px) rotate(135deg)}

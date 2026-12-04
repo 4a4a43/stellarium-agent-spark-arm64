@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildScenario} from '../core/celestial/scenarios.mjs';
+import {buildScenario} from '../core/stellarium-agent/scenarios.mjs';
 
 // Interrupt the first native solver write, not the final displayed scene.
 test('sunrise acquires a horizontal camera before the first probe and unwinds a failed prepare',async()=>{

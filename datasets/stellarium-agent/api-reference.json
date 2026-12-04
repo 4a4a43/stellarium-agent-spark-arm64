@@ -54,8 +54,8 @@
     }
   ],
   "localMapping": {
-    "adapter": "core/celestial/adapter.mjs",
-    "controlSchema": "core/celestial/control-specs.json",
+    "adapter": "core/stellarium-agent/adapter.mjs",
+    "controlSchema": "core/stellarium-agent/control-specs.json",
     "typedControlsAtReview": 460,
     "namedVisualAliasesAtReview": 36,
     "agentTools": "core/tools/planetarium-tools.mjs",

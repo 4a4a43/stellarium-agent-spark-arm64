@@ -270,7 +270,7 @@ footer{border-top:1px solid #303030;margin-top:28px;padding:20px 0 28px;color:#8
  }
 }
 
-/* Celestial Explorer: the sky is the canvas; mission tools are an optional rail. */
+/* Stellarium Agent: the sky is the canvas; mission tools are an optional rail. */
 body[data-demo="celestial"] .intro{padding:20px 0 22px}
 body[data-demo="celestial"] .intro h1{font-size:36px;margin-bottom:10px}
 body[data-demo="celestial"] .intro p{font-size:13px;max-width:none}
@@ -435,7 +435,7 @@ body[data-demo="celestial"] .celestial-command-heading{margin-bottom:0}
 .celestial-cost-panel p{font-size:11px;line-height:1.7;color:#a8b09f;margin:10px 0}.celestial-cost-panel summary{font-size:11px;cursor:pointer;color:#c9d3be}.celestial-cost-panel details{border-top:1px solid #30362a;padding-top:10px}
 @media(max-width:760px){.celestial-cost-panel{margin:12px 14px;padding:14px}.celestial-cost-overview{grid-template-columns:1fr 1fr;gap:14px}.celestial-cost-overview h3{grid-column:1/-1}.celestial-cost-overview strong{font-size:19px}}
 
-/* Celestial Explorer: a single readable result, with supporting evidence on demand. */
+/* Stellarium Agent: a single readable result, with supporting evidence on demand. */
 body[data-demo="celestial"] #metrics,body[data-demo="celestial"] #finding-card,body[data-demo="celestial"] #caveat,body[data-demo="celestial"] #data-badge{display:none}
 body[data-demo="celestial"] .celestial-results{padding:28px 24px;color:#ddd;border-top:1px solid #333}
 body[data-demo="celestial"] .celestial-results h3{font-size:24px;line-height:1.3;font-weight:600;margin:0 0 16px;letter-spacing:-.4px}

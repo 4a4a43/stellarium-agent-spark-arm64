@@ -82,7 +82,7 @@ CheckFile (Join-Path $stagedSky 'Qt6Core.dll') $qtHash
 if (!(Test-Path -LiteralPath $stagedSkyIni)) { Copy-Item -LiteralPath (Join-Path $StellariumDirectory 'data/default_cfg.ini') -Destination $stagedSkyIni }
 CheckFile $stagedSkyIni $cfgHash
 if (!(Test-Path -LiteralPath $picker)) {
-  & $compiler /nologo /optimize+ /target:exe /platform:anycpu "/out:$picker" (Join-Path $root 'core/celestial/windows-pick.cs')
+  & $compiler /nologo /optimize+ /target:exe /platform:anycpu "/out:$picker" (Join-Path $root 'core/stellarium-agent/windows-pick.cs')
   if ($LASTEXITCODE) { throw 'ARM64 session picker build failed.' }
 }
 $store = Join-Path $local 'ollama-models'
@@ -145,10 +145,10 @@ try {
     throw 'The existing Ollama listener does not load the pinned checkpoint. Quit Ollama from its system tray and rerun this launcher; no existing process was stopped.'
   }
   $env:LOCAL_MODEL=$pins.ollama.tag; $env:CELESTIAL_REQUIRE_OWNED='1'; $env:CELESTIAL_ISOLATED_PREVIEW='1'
-  $env:CELESTIAL_LENS_NVIDIA_VARIANT='1'; $env:PORT=[string]$Port
-  Write-Host "Open http://127.0.0.1:$Port/celestial-app in the Hermes Desktop Preview pane. Ctrl+C stops this launcher."
+  $env:CELESTIAL_LENS_NVIDIA_VARIANT='1'; $env:CELESTIAL_NATIVE_GUI='1'; $env:PORT=[string]$Port
+  Write-Host "Open http://127.0.0.1:$Port/stellarium-agent in the Hermes Desktop Preview pane. Ctrl+C stops this launcher."
   & $stagedNode server.mjs
-  if ($LASTEXITCODE) { throw "Celestial server returned exit $LASTEXITCODE." }
+  if ($LASTEXITCODE) { throw "Stellarium Agent server returned exit $LASTEXITCODE." }
 } finally {
   if ($null -ne $ownedOllama -and !$ownedOllama.HasExited) { Stop-Process -InputObject $ownedOllama -ErrorAction SilentlyContinue }
   Pop-Location

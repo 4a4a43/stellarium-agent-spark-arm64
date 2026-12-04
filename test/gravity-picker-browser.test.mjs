@@ -54,7 +54,7 @@ async function exercise(){
   document.body.dataset.testOutcome='pass';
  }catch(e){document.body.dataset.testOutcome=e.message;}
 }
-for(const [route,width] of [['/celestial-app',1280],['/celestial-app',420],['/',1280]])test(`gravity picker browser ${route} ${width}px`,{skip:!exe},async()=>{
+for(const [route,width] of [['/stellarium-agent',1280],['/stellarium-agent',420],['/',1280]])test(`gravity picker browser ${route} ${width}px`,{skip:!exe},async()=>{
  const {server:assets}=await import('../server.mjs');const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
  const fixture=createServer((req,res)=>{
   if(req.url===route){res.setHeader('Content-Type','text/html');res.end(html.replace('</head>',`<script>(${fixtures})();</script></head>`).replace('</body>',`<script type="module">(${exercise})();</script></body>`));}

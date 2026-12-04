@@ -1,12 +1,12 @@
 import { writeOnDeviceAiBadge } from './device-info.js';
 import {beginJournal,clearJournal,preparedEvidence,reportConclusion} from './investigation-journal.js';
 import {createSurveyUI} from './survey.js';
-import {initCelestial,celestialRequest,celestialVisibility,celestialRunning,resetCelestial,renderCelestial,celestialDictationBusy,releaseExperiment,prepareCelestialRun} from './celestial.js';
+import {initCelestial,celestialRequest,celestialVisibility,celestialRunning,resetCelestial,renderCelestial,celestialDictationBusy,releaseExperiment,prepareCelestialRun} from './stellarium-agent.js';
 import {createTransitPlayer} from './transit-player.js';
 import {createLocalCost} from './local-cost.js';
 import {createMechanicalBench} from './mechanical.js';
 import {initDeviceInfo} from './device-info.js';
-import {isCelestialApplication,initCelestialApplication} from './celestial-app-shell.js';
+import {isCelestialApplication,initCelestialApplication} from './stellarium-agent-app-shell.js';
 const $ = id => document.getElementById(id);
 let demo = 'home', view = 'raw', result = null, busy = false;
 let marsRequest=null,askGravity=null;
@@ -36,7 +36,7 @@ function retireExperiment(home=false,defer=false){
  lensPublished=false;releases.push(...releaseExperiment({home,keepStream:defer&&askPending}));
  if(askPending)marsRequest?.abort();
  if(!home&&(askPending||hostReservation))releases.push(settlePreviousSky);askPending=false;marsRequest=null;
- lockControls(false);$('runtime').textContent='CELESTIAL EXPLORER / LOCAL PLANETARIUM';$('celestial-mars-cancel').hidden=true;$('trace').setAttribute('aria-busy','false');
+ lockControls(false);$('runtime').textContent='STELLARIUM AGENT / LOCAL PLANETARIUM';$('celestial-mars-cancel').hidden=true;$('trace').setAttribute('aria-busy','false');
  return {owner,drain:defer?null:drainReleases()};
 }
 // A published experiment owns its visible renderer until an explicit handoff.
@@ -59,7 +59,7 @@ if(isCelestialApplication)$('celestial-example').addEventListener('change',event
 let sampleIndex=0,sampleCount=1;
 let surpriseSeed=null;
 function freshSurpriseSeed(){let seed;do{seed=crypto.getRandomValues(new Uint32Array(1))[0];}while(seed===surpriseSeed);return seed;}
-let observations=null,localAgentEnabled=false;
+let observations=null,localAgentEnabled=false,nativeStellariumGui=false;
 const canvas = $('chart'), ctx = canvas.getContext('2d');
 const transitPlayer=createTransitPlayer();
 const mechanicalBench=createMechanicalBench();
@@ -69,7 +69,7 @@ const survey=createSurveyUI({lock:lockControls,isLocal:()=>localAgentEnabled,onD
 const config = {
   home: {crumb:'DISCOVERY ENGINE'},
   mechanical: {crumb:'MECHANICAL ENGINEER',eyebrow:'NVIDIA RTX / MECHANICAL ENGINEERING',title:'Mechanical Engineer',subtitle:'Design, test and compare lifting machines with your local AI agent.'},
-  celestial: { crumb:'RTX SCIENCE / CELESTIAL EXPLORER',eyebrow:'NVIDIA RTX / AGENTIC ASTRONOMY',title:'Celestial Explorer',subtitle:'Direct your astronomy assistant. Explore a real planetarium. <br>Ask a question, follow the tools, test the evidence.',prompt:'Show the galactic grid, remove the atmosphere, and get rid of the ground.',label:'Plan an observing mission',button:'Ask local agent',badge:'ACTUAL STELLARIUM' },
+  celestial: { crumb:'RTX SCIENCE / STELLARIUM AGENT',eyebrow:'NVIDIA RTX / AGENTIC ASTRONOMY',title:'Stellarium Agent',subtitle:'Direct your astronomy assistant. Explore a real planetarium. <br>Ask a question, follow the tools, test the evidence.',prompt:'Show the galactic grid, remove the atmosphere, and get rid of the ground.',label:'Plan an observing mission',button:'Ask local agent',badge:'ACTUAL STELLARIUM' },
   astronomy: { crumb: 'COSMIC EXPLORER', eyebrow: 'NVIDIA RTX / AGENTIC ASTRONOMY', title: 'Exoplanet Hunter', subtitle: 'Explore stellar light curves. Screen thousands of stars. <br>Follow the evidence with a local AI agent.', prompt: 'Investigate the loaded observations and validate the evidence.', label: 'Start an investigation', button: 'Run investigation', badge: 'SYNTHETIC DATA' },
   orbital: { crumb: 'ORBITAL MISSION ENGINEER', eyebrow: 'NVIDIA RTX / ORBITAL MECHANICS', title: 'Orbital Mission Engineer', subtitle: 'Design an orbit transfer, simulate the coast, <br>and check the mission against the mathematics.', prompt: 'Transfer our satellite from the initial orbit to the target orbit. Calculate both burns and verify the arrival.', label: 'Define a mission', button: 'Plan & simulate', badge: 'TWO-BODY SIMULATION' }
 };
@@ -87,7 +87,7 @@ for (const key of Object.keys(config)) $(key).addEventListener('click', () => {
   $('title').innerHTML = c.title; $('subtitle').innerHTML = c.subtitle;
 
   if(key==='mechanical'){document.title='Mechanical Engineer · RTX Science Lab';$('status').textContent='READY';$('error').textContent='';$('runtime').textContent='MECHANICAL ENGINEER / INTERACTIVE VISUAL BENCH';return;}
-  document.title = `${key === 'orbital' ? 'Orbital Mission Engineer' : key==='celestial'?'RTX Celestial Explorer':'Cosmic Explorer'} · RTX Science Lab`;
+  document.title = `${key === 'orbital' ? 'Orbital Mission Engineer' : key==='celestial'?'RTX Stellarium Agent':'Cosmic Explorer'} · RTX Science Lab`;
   if(key==='astronomy'){$('dataset').value='survey';sampleIndex=0;surpriseSeed=freshSurpriseSeed();updateSampleLabel();}
   $('prompt').value = c.prompt; $('investigation-title').textContent = c.label;
   $('plot-title').textContent = key === 'celestial' ? 'Planetarium workspace' : key === 'astronomy' ? 'Observation workspace' : 'Mission workspace';
@@ -98,7 +98,7 @@ for (const key of Object.keys(config)) $(key).addEventListener('click', () => {
   $('chart').hidden=key==='celestial';$('chart-heading').hidden=key==='celestial';
   $('chart-tabs').hidden = key !== 'astronomy';
   $('analyze-sample').hidden=true;$('finding-card').classList.remove('awaiting-analysis');$('metrics').hidden=false;
-  if(key==='celestial'){$('runtime').textContent='CELESTIAL EXPLORER / LOCAL PLANETARIUM';$('controller-note').textContent='Ask the local agent to control the sky, discover settings, or search installed Stellarium catalogs. Changes and catalog evidence are verified and logged.';resetSky();lockControls(false);}else{$('controller-note').textContent='The controller runs approved scientific tools using the selected controls. In local model mode the agent chooses tools and reads their results. Reports require validation.';if(key==='astronomy')loadSample();else run();}
+  if(key==='celestial'){$('runtime').textContent='STELLARIUM AGENT / LOCAL PLANETARIUM';$('controller-note').textContent='Ask the local agent to control the sky, discover settings, or search installed Stellarium catalogs. Changes and catalog evidence are verified and logged.';resetSky();lockControls(false);}else{$('controller-note').textContent='The controller runs approved scientific tools using the selected controls. In local model mode the agent chooses tools and reads their results. Reports require validation.';if(key==='astronomy')loadSample();else run();}
 });
 function resetSky(){result=null;resetCelestial();$('status').textContent='READY';$('error').textContent='';$('trace').replaceChildren();metrics([['TARGETS','—',''],['SUN ALTITUDE','—','°'],['EVIDENCE','—','']]);$('finding-title').textContent='Your observing mission is ready.';$('finding-text').textContent='Run the local agent to survey the selected sky, rank targets and move Stellarium.';$('caveat').textContent='Stellarium computes catalog and ephemeris coordinates. Real observing conditions require weather, equipment and obstruction information not supplied by this demo.';}
 document.addEventListener('real-observation-run',event=>{const {phase,payload}=event.detail;if(phase==='start'){if(busy){event.preventDefault();return;}lockControls(true);celestialCost.start();}else{if(phase==='complete')celestialCost.show(payload);else celestialCost.fail(payload?.localUsage);lockControls(false);}});
@@ -300,9 +300,9 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerleave', draw);
 new ResizeObserver(draw).observe(canvas);
-await fetch('/api/status').then(r => r.json()).then(s => {sampleCount=s.observationSamplesPerKind||1;localAgentEnabled=s.mode.startsWith('Local model');updateSampleLabel(); writeOnDeviceAiBadge($('mode'), s.mode); if (localAgentEnabled) $('controller-note').textContent = 'The local agent selects approved tools and reads their results. Controls set the experiment inputs. A report is accepted only after scientific validation.'; }).catch(() => {});
+await fetch('/api/status').then(r => r.json()).then(s => {sampleCount=s.observationSamplesPerKind||1;localAgentEnabled=s.mode.startsWith('Local model');nativeStellariumGui=s.nativeStellariumGui===true;updateSampleLabel(); writeOnDeviceAiBadge($('mode'), s.mode); if (localAgentEnabled) $('controller-note').textContent = 'The local agent selects approved tools and reads their results. Controls set the experiment inputs. A report is accepted only after scientific validation.'; }).catch(() => {});
 const startupMode=$('mode').textContent;
-initCelestial(()=>{if(demo==='celestial')resetSky();},()=>{commandNeedsRelease=false;return retireExperiment(true).drain;});
+initCelestial(()=>{if(demo==='celestial')resetSky();},()=>{commandNeedsRelease=false;return retireExperiment(true).drain;},{nativeStellariumGui});
 
 // Homepage entry points share the demo navigation lifecycle.
 for(const button of document.querySelectorAll('[data-open-demo]'))button.addEventListener('click',()=>$(button.dataset.openDemo).click());

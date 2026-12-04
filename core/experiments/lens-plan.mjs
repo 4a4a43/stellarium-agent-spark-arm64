@@ -1,5 +1,5 @@
 import {ollamaClient} from '../inference/ollama.mjs';
-import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
+import {objectSchema,validateArguments} from '../stellarium-agent/control-schema.mjs';
 import { MODEL as PINNED_MODEL, CHECKPOINT as PINNED_CHECKPOINT } from './gravity-agent.mjs';
 const request=objectSchema({prompt:{type:'string',minLength:1,maxLength:2000}});
 const schema=objectSchema({mass:{type:'number',minimum:.25,maximum:4},alignment:{type:'number',minimum:-1,maximum:1},resolution:{type:'integer',enum:[256,512,768]}});

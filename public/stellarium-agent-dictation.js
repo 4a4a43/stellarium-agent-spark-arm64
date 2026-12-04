@@ -76,5 +76,5 @@ export function createCelestialDictation({isBlocked=()=>false}={}){
  document.addEventListener('celestial-scenario-changing',()=>cancel());document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel('Dictation stopped when you left this window.');});window.addEventListener('pagehide',()=>cancel());
  document.querySelector('.celestial-query-bar').addEventListener('keydown',event=>{if(event.key==='Escape'&&state!=='idle'){event.preventDefault();cancel();}});
  resetWave();message(supported?'Dictate in English on this device. Review the text before asking.':'Microphone capture is unavailable in this browser. Typed questions still work.');render();
- return {get busy(){return state!=='idle';},visible(value){visible=value;if(!value)cancel('Dictation stopped when you left Celestial Explorer.');render();},update(){if(isBlocked())cancel('Dictation stopped while the agent runs.');render();}};
+ return {get busy(){return state!=='idle';},visible(value){visible=value;if(!value)cancel('Dictation stopped when you left Stellarium Agent.');render();},update(){if(isBlocked())cancel('Dictation stopped while the agent runs.');render();}};
 }

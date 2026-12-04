@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {SUNRISE_YEAR,sunriseHourAngle,sunriseSpan,sunriseSampleAt,validateSunriseFrame,prepareSunriseYear,createSunrisePlayback} from '../core/celestial/sunrise-year.mjs';
-import {stellariumAdapter} from '../core/celestial/adapter.mjs';import {scenarioId} from '../datasets/celestial/scenarios.mjs';import {createScenarioTools} from '../core/tools/scenario-tools.mjs';
+import {SUNRISE_YEAR,sunriseHourAngle,sunriseSpan,sunriseSampleAt,validateSunriseFrame,prepareSunriseYear,createSunrisePlayback} from '../core/stellarium-agent/sunrise-year.mjs';
+import {stellariumAdapter} from '../core/stellarium-agent/adapter.mjs';import {scenarioId} from '../datasets/stellarium-agent/scenarios.mjs';import {createScenarioTools} from '../core/tools/scenario-tools.mjs';
 const r=Math.PI/180,latitude=37.3382,longitude=-121.8863;
 const reading=t=>{
   const dec=23.44*Math.sin(2*Math.PI*(t-2460755)/365.2422),h=(t+.5+longitude/360-Math.floor(t+.5+longitude/360)-.5)*360;

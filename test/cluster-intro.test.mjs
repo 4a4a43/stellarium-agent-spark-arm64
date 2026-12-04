@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as cluster from '../core/celestial/star-cluster.mjs';
+import * as cluster from '../core/stellarium-agent/star-cluster.mjs';
 test('cluster intro gates motion until arrival; cancellation drains a pending glide',async()=>{
  let release, started, motion=0;const reached=new Promise(r=>started=r);
  const playback={snapshot:()=>({playing:false}),pause:async()=>{},play:async()=>{motion++},seek:async()=>{}};

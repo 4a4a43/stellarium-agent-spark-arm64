@@ -6,7 +6,7 @@
 
 ## Manual smoke card
 
-Use `/celestial-app` on your authorized demo host; verification used a disposable host at `http://127.0.0.1:3276/celestial-app`. Start from a connected ordinary sky, Earth observer, no selection or tracking. If the renderer, local model or RTX WebGL2 is unavailable, stop rather than describing a still image as a live run.
+Use `/stellarium-agent` on your authorized demo host; verification used a disposable host at `http://127.0.0.1:3276/stellarium-agent`. Start from a connected ordinary sky, Earth observer, no selection or tracking. If the renderer, local model or RTX WebGL2 is unavailable, stop rather than describing a still image as a live run.
 
 1. Pick **6 · Gravitational Lensing Lab**. Expect the editable question **“How does a massive object bend light?”** and no investigation request yet. For the tested run replace it with **“Show a one hundred billion solar mass lens at zero alignment, at 512 resolution.”** Click **Ask local agent** once. Expect local planning, verification of the M 31 reference and GPU peak checks; then **Live M 31 · drag lens**, a crosshair and a readout identifying the warp as illustrative.
 2. At **0.24°** and **4° native FOV**, drag the crosshair left and then right across recognizable landmarks. The distortion follows the crosshair. Focus it and press an arrow (2.5% of stage); **Home** or **Center lens** recenters it. Change **Illustrative radius (°)** to change strength, not mass. Click **Compare unwarped**; the original sky geometry returns. Click again to restore the warp. **Finish M 31 comparison** should be disabled before both views and enabled afterward; click it and look for the journal conclusion. It does not certify astronomical lensing.

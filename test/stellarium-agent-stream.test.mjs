@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {framePacket,streamFrames} from '../core/celestial/stream.mjs';
-import {createFrameParser} from '../public/celestial-stream.js';
+import {framePacket,streamFrames} from '../core/stellarium-agent/stream.mjs';
+import {createFrameParser} from '../public/stellarium-agent-stream.js';
 const bytes=Buffer.alloc(120);bytes[0]=255;bytes[1]=216;bytes[118]=255;bytes[119]=217;
 test('local stream parser reassembles split headers and payloads across multiple frames',()=>{
   const received=[],parser=createFrameParser(f=>received.push(f)),packet=Buffer.concat([framePacket({bytes,at:1000},1),framePacket({bytes,at:2000},2)]);

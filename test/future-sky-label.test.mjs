@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
-import {FUTURE_SETTINGS} from '../core/celestial/future-sky.mjs';
-import {buildScenario, applyScenarioScene, restoreScenario} from '../core/celestial/scenarios.mjs';
+import {FUTURE_SETTINGS} from '../core/stellarium-agent/future-sky.mjs';
+import {buildScenario, applyScenarioScene, restoreScenario} from '../core/stellarium-agent/scenarios.mjs';
 
 const culture='StelSkyCultureMgr.currentSkyCultureID';
 const names='AsterismMgr.namesDisplayed', isolate='AsterismMgr.isolateAsterismSelected';

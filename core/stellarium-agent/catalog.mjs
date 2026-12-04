@@ -1,4 +1,4 @@
-import data from '../../datasets/celestial/solar-system.json' with {type:'json'};
+import data from '../../datasets/stellarium-agent/solar-system.json' with {type:'json'};
 import {validateCatalogName} from './adapter.mjs';
 import {discoveryTarget} from './discovery-catalog.mjs';
 export const solarCatalog=data;

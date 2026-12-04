@@ -1,8 +1,8 @@
 import {journalRun} from './investigation-journal.js';
 import {createRealObservationUI} from './real-observations.js';
-import {createSatelliteUI} from './celestial-satellite.js';
-import {createFutureSkyUI} from './celestial-future-sky.js';
-import {createSunriseUI} from './celestial-sunrise.js';
+import {createSatelliteUI} from './stellarium-agent-satellite.js';
+import {createFutureSkyUI} from './stellarium-agent-future-sky.js';
+import {createSunriseUI} from './stellarium-agent-sunrise.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let active=null;
 export const scenarioContinuation=()=>active?{scenarioToken:active.token}:{};

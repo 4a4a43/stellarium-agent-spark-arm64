@@ -1,6 +1,6 @@
-import {stellariumAdapter} from '../celestial/adapter.mjs';
-import {DEFAULT_SKY,initializeSky} from '../celestial/presentation.mjs';
-import {validateArguments,objectSchema} from '../celestial/control-schema.mjs';
+import {stellariumAdapter} from '../stellarium-agent/adapter.mjs';
+import {DEFAULT_SKY,initializeSky} from '../stellarium-agent/presentation.mjs';
+import {validateArguments,objectSchema} from '../stellarium-agent/control-schema.mjs';
 
 export const resetViewRequested=text=>/^\s*(?:please\s+)?reset\s+(?:the\s+)?view[.!?]?\s*$/i.test(text);
 export function createResetViewTools(request,{native=stellariumAdapter(),signal}={}){

@@ -1,9 +1,9 @@
 import {revealTransition} from './reveal-transition.mjs';
-import catalogManifest from '../../datasets/celestial/scenario-catalog-manifest.json' with {type:'json'};
+import catalogManifest from '../../datasets/stellarium-agent/scenario-catalog-manifest.json' with {type:'json'};
 import {readFile,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {NATIVE_MIN_FOV_DEG} from './camera.mjs';
-import {scenarios} from '../../datasets/celestial/scenarios.mjs';
+import {scenarios} from '../../datasets/stellarium-agent/scenarios.mjs';
 import {optics,irradiation,tleEpochJulian,opticallyQualified} from './scenario-science.mjs';
 import {controlEqual,CONTROL_SPECS} from './control-schema.mjs';
 import {targetMeasurement} from './science.mjs';
@@ -111,7 +111,7 @@ export async function buildScenario(id,context,native,signal){
  }else if(id==='future-sky'){
   await prepareFutureSky(plan,context,native,signal);
  }else if(id==='observatory'||id==='photography'){
-  const actual=await readFile(new URL('../../.local/stellarium/profile/modules/Oculars/ocular.ini',import.meta.url),'utf8'),expected=await readFile(new URL('../../datasets/celestial/scenario-optics.ini',import.meta.url),'utf8');const actualIni=ini(actual);if(Object.entries(ini(expected)).some(([k,v])=>actualIni[k]!==v))throw Error('The staged teaching optics have changed. Restart to restore the pinned presets.');
+  const actual=await readFile(new URL('../../.local/stellarium/profile/modules/Oculars/ocular.ini',import.meta.url),'utf8'),expected=await readFile(new URL('../../datasets/stellarium-agent/scenario-optics.ini',import.meta.url),'utf8');const actualIni=ini(actual);if(Object.entries(ini(expected)).some(([k,v])=>actualIni[k]!==v))throw Error('The staged teaching optics have changed. Restart to restore the pinned presets.');
   plan.sources.push({catalog:'Teaching optical presets',sha256:createHash('sha256').update(expected).digest('hex')});
   let best=null;const target=id==='observatory'?'Saturn':'M31';
   for(let i=0;i<=12;i++){signal?.throwIfAborted();const t=context.julianDay+i/24;await native.scenarioTime(t,signal);const [f,sun]=await Promise.all([native.catalogInfo(target,signal),native.info('Sun',signal)]);if(sun['altitude-geometric']<=-6&&f['altitude-geometric']>=context.minAltitude&&(!best||f['altitude-geometric']>best.altitudeDeg))best={julianDay:t,altitudeDeg:f['altitude-geometric'],sunAltitudeDeg:sun['altitude-geometric']};}

@@ -33,14 +33,14 @@ export function organizedObjectInfo(data){
   const fields=element('details',undefined,'object-section');fields.append(element('summary','All native catalog fields'),element('pre',JSON.stringify(data.info,null,2)));result.append(fields);
   return result;
 }
-export function initSkyInspector({enabled}){
+export function initSkyInspector({enabled,nativeGui=false}){
   const panel=document.getElementById('celestial-object-info'),title=document.getElementById('celestial-object-name'),context=document.getElementById('celestial-object-context'),body=document.getElementById('celestial-object-data');
   let generation=0,request=null;
   const close=()=>{generation++;request?.abort();request=null;panel.hidden=true;body.replaceChildren();};
   document.getElementById('celestial-object-close').addEventListener('click',close);
   panel.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
   function show(data){
-    if(!data?.selected)return;panel.hidden=false;
+    if(nativeGui||!data?.selected)return;panel.hidden=false;
     const utc=data.context?.utc,date=utc?new Date(utc):null;
     title.textContent=data.name;context.textContent='STELLARIUM · '+(date&&Number.isFinite(date.getTime())?date.toISOString().slice(0,19).replace('T',' · ')+' UTC':'Native catalog information');body.replaceChildren(organizedObjectInfo(data));panel.scrollTop=0;
     if(data.catalogNotice)body.prepend(element('p','Catalog note: '+data.catalogNotice,'image-processing'));
@@ -48,13 +48,14 @@ export function initSkyInspector({enabled}){
   }
   async function pick(point){
     if(!enabled())return;request?.abort();const own=new AbortController(),token=++generation;request=own;
-    panel.hidden=false;title.textContent='Selecting object…';context.textContent='Local Stellarium';body.textContent='Identifying the object at your click.';
+    if(!nativeGui){panel.hidden=false;title.textContent='Selecting object…';context.textContent='Local Stellarium';body.textContent='Identifying the object at your click.';}
     try{
       const response=await fetch('/api/celestial/pick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(point),signal:own.signal});const data=await response.json();if(!response.ok)throw Error(data.error||'Object selection failed.');
       if(token!==generation||!enabled())return;
+      if(nativeGui)return;
       if(!data.selected){title.textContent='No object selected';context.textContent='Local Stellarium';body.textContent='No catalog object was selected here. Click closer to a star, planet or deep-sky object.';return;}
       show(data);
-    }catch(e){if(!own.signal.aborted&&token===generation){title.textContent='Selection unavailable';context.textContent='Local Stellarium';body.textContent=e.message;}}
+    }catch(e){if(!own.signal.aborted&&token===generation){panel.hidden=false;title.textContent='Selection unavailable';context.textContent='Local Stellarium';body.textContent=e.message;}}
     finally{if(request===own)request=null;}
   }
   return {pick,close,show};

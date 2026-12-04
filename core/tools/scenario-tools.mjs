@@ -1,13 +1,13 @@
-import {computerClock} from '../celestial/clock.mjs';
+import {computerClock} from '../stellarium-agent/clock.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
-import {REVEAL_TIMING} from '../celestial/reveal-transition.mjs';
-import {revealFutureSky} from '../celestial/future-sky.mjs';
-import {sunriseSpan} from '../celestial/sunrise-year.mjs';
-import {scenarioId,scenarios} from '../../datasets/celestial/scenarios.mjs';
-import {stellariumAdapter} from '../celestial/adapter.mjs';
-import {validateCelestialRequest,assertObserver} from '../celestial/science.mjs';
-import {buildScenario,applyScenarioScene,validateScenarioScene,scenarioDigest,restoreScenario} from '../celestial/scenarios.mjs';
-import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
+import {REVEAL_TIMING} from '../stellarium-agent/reveal-transition.mjs';
+import {revealFutureSky} from '../stellarium-agent/future-sky.mjs';
+import {sunriseSpan} from '../stellarium-agent/sunrise-year.mjs';
+import {scenarioId,scenarios} from '../../datasets/stellarium-agent/scenarios.mjs';
+import {stellariumAdapter} from '../stellarium-agent/adapter.mjs';
+import {validateCelestialRequest,assertObserver} from '../stellarium-agent/science.mjs';
+import {buildScenario,applyScenarioScene,validateScenarioScene,scenarioDigest,restoreScenario} from '../stellarium-agent/scenarios.mjs';
+import {objectSchema,validateArguments} from '../stellarium-agent/control-schema.mjs';
 export function createScenarioTools(request,{native=stellariumAdapter(),signal,onJournalAction,onPreviewChange=()=>{}}={}){
  const id=scenarioId(request),context=validateCelestialRequest(['star_cluster','future-sky','sunrise-year'].includes(id)?{...request,utc:computerClock().utc}:request);if(!id)throw Error('Choose an installed scenario.');
  if(id==='sunrise-year'){

@@ -1,15 +1,15 @@
-import {createCelestialClock} from './celestial-clock.js';
-import {isCelestialApplication} from './celestial-app-shell.js';
-import {scenarios} from './celestial-scenarios.js';
-import {renderScenario,stopScenario,releaseScenario,dismissScenarioForHome,scenarioBusy,scenarioContinuation,hasActiveScenario,scenarioInvestigating} from './celestial-scenario-player.js';
-import {examples,renderStudy} from './celestial-studies.js';
-import {initSkyControls} from './celestial-controls.js';
-import {createSkyStream} from './celestial-stream.js';
-import {initSkyInspector} from './celestial-inspector.js';
-import {createCelestialDictation} from './celestial-dictation.js';
-import {createCelestialMars} from './celestial-mars.js';
+import {createCelestialClock} from './stellarium-agent-clock.js';
+import {isCelestialApplication} from './stellarium-agent-app-shell.js';
+import {scenarios} from './stellarium-agent-scenarios.js';
+import {renderScenario,stopScenario,releaseScenario,dismissScenarioForHome,scenarioBusy,scenarioContinuation,hasActiveScenario,scenarioInvestigating} from './stellarium-agent-scenario-player.js';
+import {examples,renderStudy} from './stellarium-agent-studies.js';
+import {initSkyControls} from './stellarium-agent-controls.js';
+import {createSkyStream} from './stellarium-agent-stream.js';
+import {initSkyInspector} from './stellarium-agent-inspector.js';
+import {createCelestialDictation} from './stellarium-agent-dictation.js';
+import {createCelestialMars} from './stellarium-agent-mars.js';
 import {isMarsMissionPrompt,isMarsEditPrompt,MARS_PROMPT,MARS_LAST_START_DATE} from './mars-scenario.js';
-import {isExplainQuestion} from './celestial-explain-intent.js';
+import {isExplainQuestion} from './stellarium-agent-explain-intent.js';
 const $=id=>document.getElementById(id);
 let skyControls,skyStream,skyInspector,customObserver=null,skyClock,skyLayout,dictation,marsView;
 let homePending='startup',homeSyncing=false;
@@ -39,7 +39,7 @@ export function prepareCelestialRun(){
  if(mars)marsView?.clear();else if(marsView?.active&&!isExplainQuestion($('prompt').value))marsView.close();
  return mars;
 }
-export function initCelestial(change,retire){
+export function initCelestial(change,retire,{nativeStellariumGui=false}={}){
   const initialHelp=$('celestial-example-help').textContent;
   document.addEventListener('celestial-home',()=>{if(!isCelestialApplication)return;$('prompt').value='';$('celestial-example-help').textContent=initialHelp;$('celestial-altitude').value=$('celestial-altitude').defaultValue;$('mars-launch-today').checked=true;syncLaunch();});
   skyLayout=initSkyLayout();
@@ -57,7 +57,8 @@ export function initCelestial(change,retire){
   $('prompt').addEventListener('input',()=>{if(!isCelestialApplication||!['star_cluster','gravity_playground','gravitational_lensing'].includes($('celestial-example').value))$('celestial-example').value='';});
   document.addEventListener('celestial-future-restored',event=>{stopScenario();lastReport=null;if(event.detail?.clockMode==='live')skyClock.home();});
   document.addEventListener('celestial-scenario-changing',()=>skyInspector?.close());
-  skyInspector=initSkyInspector({enabled:()=>active&&!running&&!scenarioBusy()&&!skyClock.syncing&&!document.hidden});
+  skyInspector=initSkyInspector({enabled:()=>active&&!running&&!scenarioBusy()&&!skyClock.syncing&&!document.hidden,
+    nativeGui:nativeStellariumGui});
   skyStream=createSkyStream({options:()=>lastReport?.scenario?.id==='star_cluster'?{headers:{'x-cluster-view':lastReport.scenario.playbackId}}:{},image:$('celestial-frame'),enabled:()=>active&&!homeSyncing&&!document.hidden,shown:frame=>{
     $('celestial-frame').dataset.captureAt=String(frame.at);$('celestial-empty').hidden=true;const now=performance.now();presented++;
     frameTimes.push({time:now,ageMs:Math.max(0,Date.now()-frame.at),sequence:frame.sequence});frameTimes=frameTimes.filter(f=>now-f.time<5000);
@@ -66,7 +67,7 @@ export function initCelestial(change,retire){
       const native=cachedStatus?.native;
       $('celestial-frame-status').textContent='Viewing '+(native?.location.name??'local sky')+' · '+(native?.time.utc??'')+' · native stream · '+fps.toFixed(1)+' fps';lastLabelAt=now;
     }
-  },error:message=>{frameTimes=[];$('celestial-frame-status').textContent='Live view paused: '+message;if(isCelestialApplication&&$('celestial-frame').hidden&&/another viewer/i.test(message)){$('celestial-empty').querySelector('h3').textContent='The sky is open in another viewer.';$('celestial-empty').querySelector('p').textContent='Use one active Celestial Explorer viewer. Close or hide the other viewer tab to continue here.';}}});
+  },error:message=>{frameTimes=[];$('celestial-frame-status').textContent='Live view paused: '+message;if(isCelestialApplication&&$('celestial-frame').hidden&&/another viewer/i.test(message)){$('celestial-empty').querySelector('h3').textContent='The sky is open in another viewer.';$('celestial-empty').querySelector('p').textContent='Use one active Stellarium Agent viewer. Close or hide the other viewer tab to continue here.';}}});
   skyControls=initSkyControls({picked:point=>skyInspector.pick(point),enabled:()=>active&&!running&&!scenarioBusy()&&!document.hidden,changed:()=>schedule(0),error:message=>{$('celestial-frame-status').textContent=message;}});
   for(const id of ['celestial-site','celestial-time','celestial-altitude'])$(id).addEventListener('change',()=>{resetCelestial();change();});
   $('celestial-home').addEventListener('click',async()=>{if(homeSyncing||running&&!isCelestialApplication)return;
@@ -210,7 +211,7 @@ export function renderCelestial(report){
 // Keep the original input/button and their listeners when switching demos.
 function initSkyLayout(){
  const application=isCelestialApplication;
- const toggle=$('celestial-tools-toggle'),close=$('celestial-tools-close');let open=application&&innerWidth>900;
+ const toggle=$('celestial-tools-toggle'),close=$('celestial-tools-close');let open=false;
  const expand=$('celestial-expand'),skyPanel=application?document.documentElement:$('celestial-workspace').closest('.results');
  expand.hidden=!document.fullscreenEnabled;
  expand.addEventListener('click',async()=>{

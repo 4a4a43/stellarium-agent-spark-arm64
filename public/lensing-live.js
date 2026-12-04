@@ -1,4 +1,4 @@
-import {createSkyStream} from './celestial-stream.js';
+import {createSkyStream} from './stellarium-agent-stream.js';
 import {hardware} from './lensing-map.js';
 // Isotropic native-image plane, not an astrometric WCS. Outside the recorded sky there is no source sample.
 const vs=`#version 300 es

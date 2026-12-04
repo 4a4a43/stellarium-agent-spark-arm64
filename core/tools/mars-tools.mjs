@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {searchMarsTransfer,verifyMarsMission} from '../astronomy/mars-transfer.mjs';
 import {assertMarsMissionPrompt,marsLaunchAnchor} from '../../datasets/mars/scenario.mjs';
-import {objectSchema,validateArguments} from '../celestial/control-schema.mjs';
+import {objectSchema,validateArguments} from '../stellarium-agent/control-schema.mjs';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function createMarsTools(request,{signal,now=()=>new Date().toISOString()}={}){

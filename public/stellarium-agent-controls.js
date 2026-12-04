@@ -1,4 +1,4 @@
-import {createObjectHover} from './celestial-hover.js';
+import {createObjectHover} from './stellarium-agent-hover.js';
 // Experiment overlays own their gestures; leave default actions and sibling listeners intact.
 const stopAtStage=event=>event.stopPropagation();
 export function isolateStageGestures(stage){

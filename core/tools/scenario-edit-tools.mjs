@@ -1,8 +1,8 @@
-import {stellariumAdapter} from '../celestial/adapter.mjs';
-import {dramaticReveal,isDefaultReveal} from '../celestial/reveal-transition.mjs';
-import {resolvedViewOnly,displayRequestsWithPrerequisites} from '../celestial/view-intent.mjs';
+import {stellariumAdapter} from '../stellarium-agent/adapter.mjs';
+import {dramaticReveal,isDefaultReveal} from '../stellarium-agent/reveal-transition.mjs';
+import {resolvedViewOnly,displayRequestsWithPrerequisites} from '../stellarium-agent/view-intent.mjs';
 import {requestedSwitches} from './planetarium-tools.mjs';
-import {objectSchema,validateArguments,controlEqual} from '../celestial/control-schema.mjs';
+import {objectSchema,validateArguments,controlEqual} from '../stellarium-agent/control-schema.mjs';
 export function sceneEditRequests(prompt){
  if(!resolvedViewOnly(prompt))throw Error('This scenario is still active. For an in-scene follow-up, request display switches such as grid, ground, atmosphere or constellations. Choose another investigation from Mission controls to start a different mission.');
  const requests=requestedSwitches(prompt);if(!requests.length||requests.some(r=>!Object.hasOwn(r,'value')))throw Error('Specify which display switches to turn on or off. The scenario has been preserved.');return requests;
