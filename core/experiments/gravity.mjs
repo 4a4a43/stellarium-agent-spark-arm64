@@ -1,7 +1,5 @@
 import {spawn} from 'node:child_process';
-import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {homedir} from 'node:os';
 
 const worker = fileURLToPath(new URL('./compute/gravity_worker.py', import.meta.url));
 export async function runGravity(input = {}, {signal, onProgress} = {}) {
@@ -13,7 +11,7 @@ export async function runGravity(input = {}, {signal, onProgress} = {}) {
     throw new RangeError('Expected massMultiplier 0.1..10, small/medium preset and nonnegative int32 seed');
   signal?.throwIfAborted();
   if (process.platform !== 'win32') throw new Error('Gravity GPU backend requires Windows NVIDIA OpenCL; no CPU fallback');
-  const python = join(process.env.LOCALAPPDATA || join(homedir(),'AppData','Local'), 'Programs','Python','Python312','python.exe');
+  const python = process.env.CELESTIAL_PYTHON || 'python.exe';
   const start = performance.now();
   return new Promise((resolve,reject) => {
     const child = spawn(python,['-E','-B','-u',worker,JSON.stringify({massMultiplier,preset,seed})],

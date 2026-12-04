@@ -5,7 +5,7 @@ export const MARS_CAMERA_ELEVATIONS=Object.freeze([15,45,70,88]);
 export const DEFAULT_MARS_CAMERA=Object.freeze({azimuth:0,elevation:1,fov:5});
 export const MARS_INSPECTION_TARGETS=Object.freeze(['Earth','Mars']);
 export const MARS_INSPECTION_MIN_FOV_DEG=.00001;
-export const MARS_CINEMATIC=Object.freeze({earthHoldMs:2500,pullbackMs:12000,reframeMs:2500,marsCenterMs:2500,approachFraction:.64,flightSeconds:45});
+export const MARS_CINEMATIC=Object.freeze({earthHoldMs:2500,pullbackMs:12000,reframeMs:2500,marsCenterMs:2500,flightSeconds:45});
 export function marsPlanetFraming(info){
  const diameter=info?.['size-dd'];
  if(!Number.isFinite(diameter)||diameter<=0||diameter>180)throw Error('Native planet angular diameter is unavailable.');

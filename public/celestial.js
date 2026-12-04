@@ -225,11 +225,12 @@ function initSkyLayout(){
  const moved=[[document.querySelector('label[for="prompt"]'),$('celestial-question-slot')],[$('prompt'),$('celestial-question-slot')],[$('run'),$('celestial-query-actions')],[$('error'),$('celestial-query-error')]].map(([node,destination])=>{const marker=document.createComment('Shared investigation control');node.before(marker);return {node,destination,marker};});
  if(application)expand.textContent='Fullscreen';
  function apply(){
-  // Keep the same Agent button reachable even when its panel is display:none.
-  const footer=application&&$('celestial-app-footer');
-  if(footer){const parent=open?footer:document.body;if(toggle.parentNode!==parent)parent.append(toggle);}
-  scheduleFit();document.body.classList.toggle('celestial-tools-open',active&&open);toggle.setAttribute('aria-expanded',String(open));toggle.innerHTML=application?'Agent':('Mission controls & log <span aria-hidden="true">'+(open?'−':'+')+'</span>');toggle.setAttribute('aria-label',application?(open?'Hide agent sidecar':'Show agent sidecar'):'Mission controls & log');close.hidden=!active||!open;}
- toggle.addEventListener('click',async()=>{if(!application&&document.fullscreenElement===skyPanel)await document.exitFullscreen();open=!open;apply();if(application)(open?$('prompt'):toggle).focus({preventScroll:true});else if(open&&matchMedia('(max-width:900px)').matches)$('mission-panel').scrollIntoView({block:'start',behavior:'instant'});});
+  scheduleFit();document.body.classList.toggle('celestial-tools-open',active&&open);toggle.setAttribute('aria-expanded',String(open));
+  if(application){const label=open?'Collapse agent sidecar':'Expand agent sidecar';toggle.setAttribute('aria-label',label);toggle.title=label;toggle.textContent='';}
+  else{toggle.innerHTML='Mission controls & log <span aria-hidden="true">'+(open?'−':'+')+'</span>';toggle.setAttribute('aria-label','Mission controls & log');}
+  close.hidden=!active||!open;
+ }
+ toggle.addEventListener('click',async()=>{if(!application&&document.fullscreenElement===skyPanel)await document.exitFullscreen();open=!open;apply();if(application)toggle.focus({preventScroll:true});else if(open&&matchMedia('(max-width:900px)').matches)$('mission-panel').scrollIntoView({block:'start',behavior:'instant'});});
  close.addEventListener('click',()=>{open=false;apply();toggle.focus();});
  $('mission-panel').addEventListener('keydown',event=>{if(active&&open&&event.key==='Escape'&&!document.querySelector(':popover-open')){open=false;apply();toggle.focus();}});
  const viewport=document.querySelector('.celestial-viewport');let fitting=0;

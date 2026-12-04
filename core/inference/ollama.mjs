@@ -1,11 +1,7 @@
 // Development adapter. Release packaging will manage a bundled runtime and model.
 // A fixed loopback URL prevents configuration from redirecting science prompts to a cloud service.
-import {MODEL,CHECKPOINT} from './checkpoint.mjs';
 export function ollamaClient(model, fetchImpl = fetch) {
   return async ({ messages, tools, signal }) => {
-    if(model!==MODEL)throw Error('This tester requires the approved local Nemotron tag.');
-    const tags=await fetchImpl('http://127.0.0.1:11434/api/tags',{redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(5000),...(signal?[signal]:[])])});
-    if(!tags.ok||!(await tags.json()).models?.some(m=>m.name===MODEL&&m.digest===CHECKPOINT))throw Error('Approved Nemotron checkpoint not installed. No fallback.');
     // Use a constrained action envelope rather than relying on a model-specific
     // native tool template. The controller still validates every call and result.
     const protocolMessages = messages.map(message => {

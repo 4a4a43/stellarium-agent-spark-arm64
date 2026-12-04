@@ -4,7 +4,7 @@ export function geometry(mass,alignment){
  const delta=Math.hypot(alignment,2*radius);
  return {radius,images:[(alignment-delta)/2,(alignment+delta)/2]};
 }
-export function hardware(name){return /NVIDIA/i.test(name)&&/RTX [A-Z]*[0-9]+/i.test(name)&&!/swiftshader|llvmpipe|software|warp|basic render/i.test(name);}
+export function hardware(name){return /NVIDIA/i.test(name)&&(/RTX [A-Z]*[0-9]+/i.test(name)||/\bNVIDIA RTX Spark N1X\b/i.test(name))&&!/swiftshader|llvmpipe|software|warp|basic render/i.test(name);}
 export function fieldGeometry(n,w,h){
  const scale=n/Math.min(w,h),width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
  return {width,height,arcsecPerPixel:4/n,horizontalArcsec:width*4/n,verticalArcsec:height*4/n};

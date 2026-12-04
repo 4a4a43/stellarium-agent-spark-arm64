@@ -1,4 +1,6 @@
-# Windows 11 ARM64 RTX Spark: source bring-up, not an installer
+# Historical Windows 11 ARM64 source bring-up
+
+For the packaged Spark Windows branch and verified release assets, use [Spark Windows ARM64 setup](SPARK-WINDOWS-RELEASE.md). The instructions below document the earlier source-only Windows tester and its stop conditions, not this packaged release.
 
 Use **celestial-test-windows-5090** for Windows (the name describes the x64 reference host). **celestial-test-spark-arm64** is the separate Linux DGX tree. Neither ships an ARM64 Windows EXE. Start in a clean writable directory with approved Git, native Windows ARM64 Node >=22.12 and a local browser. If missing, request approved offline packages; do not use WSL, emulated Node, an unsigned driver, an alternate model, or the Linux launcher as a substitute.
 

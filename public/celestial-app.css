@@ -1,10 +1,10 @@
 /* Application-first variant. Keep all rules scoped so the suite remains available. */
-.rtx-ui body.celestial-app{height:100dvh;min-height:0;overflow:hidden;background:#000}
+.rtx-ui body.celestial-app{--sidecar-width:380px;--sidecar-handle-width:28px;height:100dvh;min-height:0;overflow:hidden;background:#000}
 .celestial-app>.nv-masthead,.celestial-app .intro,.celestial-app main>header,.celestial-app main>footer,.celestial-app .results>.panel-heading,.celestial-app .celestial-command-bar,.celestial-app .celestial-view-heading,.celestial-app #single-observation,.celestial-app #caveat{display:none!important}
 .rtx-ui .celestial-app .shell{height:100dvh;min-height:0;max-width:none;margin:0;padding:0}
 .rtx-ui .celestial-app main{height:100%;padding:0;max-width:none;overflow:hidden}
 .rtx-ui body.celestial-app[data-demo=celestial] #science-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:0;height:100%;margin:0}
-.rtx-ui body.celestial-app[data-demo=celestial].celestial-tools-open #science-workspace{grid-template-columns:380px minmax(0,1fr)}
+.rtx-ui body.celestial-app[data-demo=celestial].celestial-tools-open #science-workspace{grid-template-columns:var(--sidecar-width) minmax(0,1fr)}
 .rtx-ui .celestial-app .results{height:100%;min-width:0;min-height:0;margin:0;border:0;border-radius:0;overflow:hidden}
 .rtx-ui .celestial-app #celestial-workspace{display:flex;flex-direction:column;height:100%;min-height:0}
 .rtx-ui body.celestial-app[data-demo=celestial] .celestial-viewport,.rtx-ui body.celestial-app[data-demo=celestial] .celestial-viewport:has(#celestial-object-info.object-group:not([hidden])){flex:1;height:100%;min-height:0;width:100%}
@@ -16,14 +16,20 @@
 .rtx-ui .celestial-app #celestial-object-info :is(.object-info-heading,#celestial-object-context,.object-facts){background:rgba(25,28,30,.22)}
 
 /* Fixed flex sibling of the scrollable journal, not part of its scrollport. */
-.rtx-ui .celestial-app-footer{flex:none;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 12px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--border-color-base);background:var(--pane)}
-.rtx-ui .celestial-app-footer :is(#device-summary,#celestial-home,#celestial-expand,#celestial-tools-toggle),
-.rtx-ui .celestial-app>#celestial-tools-toggle{min-width:0;min-height:40px;margin:0;padding:5px 8px;color:#ece8df;background:#30302e;border:1px solid #66635e;border-radius:7px;font:500 12px/1.4 var(--font-sans)}
+.rtx-ui .celestial-app-footer{flex:none;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 12px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--border-color-base);background:var(--pane)}
+.rtx-ui .celestial-app-footer :is(#device-summary,#celestial-home,#celestial-expand){min-width:0;min-height:40px;margin:0;padding:5px 8px;color:#ece8df;background:#30302e;border:1px solid #66635e;border-radius:7px;font:500 12px/1.4 var(--font-sans)}
 .rtx-ui .celestial-app-footer #device-summary{display:flex;grid-column:1/-1;align-items:center;gap:8px;max-width:none;width:100%;justify-content:flex-start}
 .rtx-ui .celestial-app-footer #device-summary-text{display:inline;position:static;width:auto;height:auto;clip-path:none}
-.rtx-ui .celestial-app>#celestial-tools-toggle{position:fixed;z-index:16;left:12px;bottom:max(12px,env(safe-area-inset-bottom));padding-inline:16px}
-.rtx-ui .celestial-app>#celestial-tools-toggle:focus-visible{outline:2px solid #d5b18b;outline-offset:2px}
-.rtx-ui .celestial-app-footer #celestial-tools-toggle[aria-expanded=true]{border-color:var(--warm);color:var(--warm)}
+.rtx-ui .celestial-app>#celestial-tools-toggle{position:fixed;z-index:16;top:max(10px,env(safe-area-inset-top));left:0;display:grid;place-items:center;box-sizing:border-box;width:var(--sidecar-handle-width);height:30px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid #454744;border-left:0;border-radius:0 6px 6px 0;background:#151715e6;color:#b8bbb5}
+.rtx-ui .celestial-app.celestial-tools-open>#celestial-tools-toggle{left:var(--sidecar-width)}
+.rtx-ui .celestial-app>#celestial-tools-toggle::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateX(-1px) rotate(-45deg)}
+.rtx-ui .celestial-app>#celestial-tools-toggle[aria-expanded=true]::before{transform:translateX(1px) rotate(135deg)}
+.rtx-ui .celestial-app>#celestial-tools-toggle:hover{background:#30362f;color:var(--warm,#ece8df)}
+.rtx-ui .celestial-app>#celestial-tools-toggle:focus-visible{outline:2px solid #d5b18b;outline-offset:-4px}
+@media(pointer:coarse){
+ .rtx-ui body.celestial-app{--sidecar-handle-width:36px}
+ .rtx-ui .celestial-app>#celestial-tools-toggle{height:40px}
+}
 .rtx-ui .celestial-app #mission-panel{height:100%;min-height:0;width:100%;padding:0;margin:0;border:0;border-right:1px solid var(--border-color-base);border-radius:0;overflow:hidden;flex-direction:column;background:var(--background-color-surface-raised)}
 .rtx-ui .celestial-app.celestial-tools-open #mission-panel{display:flex}
 .rtx-ui .celestial-app #mission-panel>.panel-heading{min-height:52px;padding:10px 16px;gap:12px;flex:none;border-bottom:1px solid var(--border-color-base)}
@@ -96,10 +102,11 @@
 .celestial-app-status #celestial-mouse-help{margin-left:auto}
 .rtx-ui .celestial-app-status button{padding:2px 8px;min-height:22px;font-size:10px;white-space:nowrap}
 .rtx-ui .celestial-app .device-popover{top:56px}
-@media(min-width:1700px){.rtx-ui body.celestial-app[data-demo=celestial].celestial-tools-open #science-workspace{grid-template-columns:400px minmax(0,1fr)}}
+@media(min-width:1700px){.rtx-ui body.celestial-app{--sidecar-width:400px}}
 @media(max-width:900px){
+ .rtx-ui body.celestial-app{--sidecar-width:min(380px,calc(100vw - var(--sidecar-handle-width)))}
  .rtx-ui body.celestial-app[data-demo=celestial].celestial-tools-open #science-workspace{grid-template-columns:minmax(0,1fr)}
- .rtx-ui .celestial-app.celestial-tools-open #mission-panel{position:fixed;z-index:15;top:0;bottom:0;left:0;height:auto;width:min(380px,calc(100vw - 32px));box-shadow:8px 0 24px #0006}
+ .rtx-ui .celestial-app.celestial-tools-open #mission-panel{position:fixed;z-index:15;top:0;bottom:0;left:0;height:auto;width:var(--sidecar-width);box-shadow:8px 0 24px #0006}
 
  .rtx-ui .celestial-app #celestial-object-info{max-width:calc(100% - 24px)}
 }

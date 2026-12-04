@@ -1,5 +1,4 @@
 import {execFile} from 'node:child_process';
-import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const worker = fileURLToPath(new URL('./compute/cluster_worker.py', import.meta.url));
@@ -19,7 +18,7 @@ export async function runCluster(input = {}, {signal} = {}) {
   signal?.throwIfAborted();
   if (process.platform !== 'win32') throw new Error('Cluster requires Windows NVIDIA FP64 OpenCL');
   if (active) throw new Error('Cluster worker busy');
-  const python = join(process.env.LOCALAPPDATA,'Programs','Python','Python312','python.exe');
+  const python = process.env.CELESTIAL_PYTHON || 'python.exe';
   const start = performance.now();
   active = true;
   try {

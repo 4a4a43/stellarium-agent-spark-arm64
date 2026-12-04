@@ -1,54 +1,48 @@
-# Celestial Explorer — Spark ARM64 test handoff
+# Celestial Explorer — Spark Windows ARM64
 
-**Windows RTX Spark?** Use the Windows tester, not this DGX Linux quickstart. See [Windows ARM64 bootstrap and stop conditions](docs/WINDOWS-ARM64.md). [Lensing presenter card](docs/LENSING-SCIENCE-VALIDATION.md).
+For Windows 11 ARM64 on RTX Spark, use the [pinned Spark release and setup guide](docs/SPARK-WINDOWS-RELEASE.md). The `windows-arm64` branch is the ongoing Windows development line; the repository's `main` branch is the separate Linux/DGX tester. [Lensing presenter card](docs/LENSING-SCIENCE-VALIDATION.md) separates measured reference-host evidence from target testing.
 
-This is the browser canvas from the `celestial-browser-polish` working tree, not a packaged planetarium. The canvas and Discovery Engine share a loopback Node server. Seeing the picker does not mean a telescope view, model or GPU kernel is running.
 
-## First launch on Spark (Linux arm64)
+## Legacy x64 reference checkout
 
-Use an already provisioned native Node >=22.12 and a modern browser. No npm install, build, downloads, credentials or model are needed to start the shell. From a directory where you want a fresh checkout:
+The following source-only commands are for the separate legacy Windows RTX 5090 tester, not this distribution:
 
-```sh
-git clone https://github.com/4a4a43/celestial-test-spark-arm64.git
-cd celestial-test-spark-arm64
-uname -m                       # expect aarch64
-node -p '[process.version, process.platform, process.arch]'  # linux, arm64
-node --test
+```powershell
+git clone https://github.com/4a4a43/celestial-test-windows-5090.git
+cd celestial-test-windows-5090
+# Run tests in a fresh PowerShell, before setting native launch flags.
+node scripts/verify-data.mjs
 node scripts/smoke.mjs
-CELESTIAL_ISOLATED_PREVIEW=1 PORT=3200 node server.mjs
+node --test
+$env:CELESTIAL_REQUIRE_OWNED='1'; $env:PORT='3200'; $env:CELESTIAL_ISOLATED_PREVIEW='1'; node server.mjs
+```
+Open `http://127.0.0.1:3200/celestial-app` in Edge. Ctrl+C stops the server. No npm install or cloud credentials are required for the shell. Use a free port and do not start native experiments against another checkout's running renderer.
+
+## Browser checklist
+Choose each entry without submitting; the prompt should be editable. 1: Reveal (atmosphere, grid, ground); 2: Big Dipper through time; 3: Mars transfer; 4: annual sunrises; 5: Hyades cluster; 6: draggable lens. 7 is on hold and 8–10 are disabled. The shell smoke checks the three HTTP routes, application assets, synthetic observations and local Kepler data; it does not exercise a native renderer.
+
+## Offline provisioning (full demos only)
+
+Stop your shell with Ctrl+C. Use a fresh checkout, not an existing native profile. Ask the owner for approved offline media and its provenance; if unavailable, stop at shell testing. Do not pull a substitute model, run an installer, enable online catalogs, or copy someone's `.local` directory. The following steps require no package manager.
+
+1. Use a local Ollama service bound to `127.0.0.1:11434`. Have the owner provision `nemotron-bolt:latest` from authorized offline media. Inspect `(Invoke-RestMethod http://127.0.0.1:11434/api/tags).models | Select-Object name,digest`. The launcher requires this exact tag and manifest digest `a7c71809405a8d04083dbad04b585c6d72332ec416612be353557f24949f547a`; a match identifies local bytes, not upstream ownership or redistribution rights.
+2. Require **unmodified Stellarium 26.3 Qt6 win64**, `stellarium-26.3-qt6-win64.exe`, 489006448 bytes, SHA-256 `06d0444e02bca3ad9703e08a641270576c1df581088eb3e7549870887e039cd8`. Check the offline artifact with `Get-FileHash -Algorithm SHA256` and `(Get-Item $artifact).Length` before extraction. Do not execute it. With an approved offline extractor, place the complete extracted `app` tree in `.local/stellarium/win64/app/` (including `stellarium.exe`, Qt DLLs, plugins, sky cultures and `data/ssystem_minor.ini`). Place the matching pristine v26.3 `cmake/default_cfg.ini.cmake` at `.local/stellarium/default_cfg.ini`; have the owner attest the template and extracted layout. Do not use an installed user config. Keep the project directory writable. Ordinary `profile/` and `mars-native-view/` are generated under `.local/stellarium`, not shipped.
+3. Both pinned Mars vector tables are included. Run `node --test test/mars-transfer.test.mjs test/mars-earliest.test.mjs` to check hashes, withheld samples and strictly future departure selection.
+4. For the Hyades particle simulation, provide offline Python with NumPy and the NVIDIA FP64 OpenCL driver; set `CELESTIAL_PYTHON` to that interpreter's absolute executable path (default `python.exe` on PATH). Native catalog motion and a successful compute dispatch are separate checks. For the draggable lens use hardware-accelerated Edge and verify the live frame with and without lensing. Speech is optional; no speech model or runtime is shipped.
+5. In Windows PowerShell, use the installed 64-bit .NET Framework compiler and start the browser presentation:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\build-desktop-host.ps1
+if ($LASTEXITCODE) { throw "Helper build failed" }
+$env:PORT='3200'; $env:CELESTIAL_ISOLATED_PREVIEW='1'
+node scripts/start-nemotron.mjs
 ```
 
-Open `http://127.0.0.1:3200/celestial-app`; `/` opens Discovery Engine. Stop with Ctrl-C. If browsing from another machine, forward the port with `ssh -N -L 3200:127.0.0.1:3200 user@spark` (replace the SSH destination); do not expose the server or native control ports. WebGL then runs on the **client**, not Spark. Use a browser running on Spark to qualify its GPU.
+This builds `desktop-host.exe` and `session-picker.exe` under ignored `.local/stellarium/`. The private desktop keeps renderer windows drawable without putting them on the user's input desktop. Use `CELESTIAL_WINDOWS_PRESENTATION=visible` only for diagnostics. Use a free web port and leave both renderer ports 8295/8296 free; do not terminate unrelated programs. Use only on a trusted, firewalled test machine: web host loopback does not prove native RemoteControl listeners are loopback-only. Open the same local browser URL. Validate advancing frames, a real model-backed Ask, experiment switching without Home, and footer Reset returning to cold sky after a delay. None follows from a green shell smoke.
 
-## What can run, and what is missing
+## Review boundary
 
-| Canvas picker (in order) | What remains before a Spark demonstration |
-|---|---|
-| 1 Reveal the Universe Around Us | Local model + owned native sky; verify atmosphere, galactic grid, ground and fresh frames at every transition. |
-| 2 The Sky in 190,000 Years | Same; native star catalogs, culture, epoch/pointing readback, actual playback and Today restoration. |
-| 3 Next Stop: Mars | Model and a separate owned Mars renderer/profile. The manifest-pinned Earth/Mars numeric tables are included. `/mars-transfer` is a physics UI, not a substitute for native flight. Arrival is an intercept. |
-| 4 A Year of Sunrises | Model + native sunrise samples at the selected site, horizon playback and delayed live-clock restoration. |
-| 5 Star Cluster Evolution | Model + owned native Hyades catalog playback. The optional seeded particle simulation is separate: port the NVIDIA FP64 OpenCL worker and validate dispatch/readback. Catalog extrapolation is not an N-body result. |
-| 6 Gravitational Lensing Lab | Digest-pinned model planner, owned native M31 reference/live frames, client WebGL2. The renderer gate requires an NVIDIA RTX-number string and rejects software; a genuine nonmatching Spark renderer still fails. Qualify actual renderer and shader results before adapting that gate. |
-| 7 Gravitational Playground | Implemented but **on hold**, disabled in the picker. Needs pinned planner, ported gravity worker, native Jupiter reference and validation; do not enable just because a driver is detected. |
-| 8 Exoplanet Transit Lab | Disabled; companion lab not implemented. Distinct from Discovery Engine photometry. |
-| 9 Asteroid Deflection Lab | Disabled; not implemented. |
-| 10 Adaptive Optics Lab | Disabled; not implemented. |
-
-**Other routes and features.** Synthetic transit samples, seeded survey, educational orbital transfers and the mechanical hoist math use local JS; the mechanical design agent requires a local model. Kepler-69 Q3 derived measurements and manifest are included; raw FITS is not. Reading measurements is independent of agent analysis. Galaxy catalog metadata and JADES associations are present; gallery JPEGs and detail tiles are not. For a galaxy investigation provision hash-matching approved assets, local text inference and the local `qwen3-vl:4b-instruct` vision model. Ordinary sky navigation, object inspection/picking, advanced scenarios (including satellite, supernova, exoplanet and optics), measurement tools and live stream all depend on native integration; no substitute sky frames are provided. Speech dictation is gated to Windows x64 and verified whisper runtime/model artifacts: port the launcher and integrity checks, provision licensed ARM assets and verify microphone capture locally. Typed input does not require speech.
-
-## Local capability checks (on the target)
-
-Run `node scripts/check-spark.mjs` first. It checks this Node process, the AArch64 ELF and version of `/usr/bin/stellarium` (or `STELLARIUM_BIN`), and the installed tag plus digest on loopback Ollama. A nonzero exit means a prerequisite is missing or wrong. Obtain owner approval before offline provisioning. It does not start, download or qualify anything.
-
-1. **Inventory:** `curl -fsS http://127.0.0.1:3200/api/device`; compare with `nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv`. Missing or unsupported fields are unknown, not zero capacity. Inventory is not proof of GPU work.
-2. **Inference:** Have the device owner provision a licensed local Ollama runtime and approved model outside Git, bound to `127.0.0.1:11434`. Check `curl -fsS http://127.0.0.1:11434/api/tags`; restart the server with `LOCAL_MODEL=nemotron-bolt:latest` in addition to the launch variables. For text inference compare the installed digest to `CHECKPOINT` in `core/inference/checkpoint.mjs`; a tag alone is insufficient. Run a real Ask, inspect tool results, token counts and `curl -fsS http://127.0.0.1:11434/api/ps` for the loaded digest and placement. Do not count deterministic results as inference.
-3. **Native:** Port `core/celestial/{runtime,mars-native-runtime,picking}.mjs` before trying live sky. The current launcher expects a Windows executable, private profiles, a platform-specific picker and specific data layouts, not a system `stellarium` on PATH. Use an approved native ARM build compatible with the 26.3 APIs/data and offline plugin catalogs; check their manifest hashes. Use separate private ordinary/Mars profiles, credentials, writable frame directories and owned drawable processes. Verify actual listener scope (isolated ports 8295/8296 are not a bind restriction), authentication, no online catalog updates, window identity, native timestamps, coordinates, clock, fresh changing frames, input and delayed restoration in both profiles. Do not attach to an existing personal renderer. `/api/celestial/status` separates staged runtime from connection; neither alone proves playback.
-4. **Compute:** If already available, use `clinfo` to inspect GPU device/vendor and `cl_khr_fp64`. `core/experiments/{cluster-compute,gravity}.mjs` select Windows Python; `compute/opencl_gpu.py` loads `OpenCL.dll`. Port process launch and ABI/ICD loading for Linux ARM64, retain NVIDIA GPU-only selection, then compare numerical output against a reference and record actual device, dispatch and readback. CUDA availability alone does not implement OpenCL. Check WebGL2 separately on the presenting browser; do not label a software renderer as Spark acceleration.
-
-## Scope and notices
-
-Source-only local evaluation handoff. No installers, runtime binaries, model weights, secrets, native profiles, screenshots, galaxy images, or upstream Git history. Runtime/data manifests describe dependencies; they are not evidence the artifacts are present. Includes jpeg-js source and licenses under `vendor/jpeg-js`, Kaizen CSS with license/provenance under `public/vendor/kaizen`, and the existing NVIDIA branding for this test UI. The solar-system catalog identifies its Stellarium source/license; science data manifests retain their provenance. This handoff is not redistribution or branding clearance. No desktop wrapper is included. Spark hardware, Linux native rendering, real inference, GPU dispatch and dictation are **not qualified by a clean-clone smoke**.
+Source-only private test handoff, not a licensed public distribution. `RELEASE-NOTES.md` records the verification scope and outstanding owner review. No installer or automatic acquisition step.
 
 ## Polished shell smoke
 

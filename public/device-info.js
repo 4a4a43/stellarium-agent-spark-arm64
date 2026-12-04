@@ -22,3 +22,13 @@ export function initDeviceInfo(){
  }
  void load();
 }
+
+const LOCAL_BOLT_TAG = 'nvidia-bolt-e4b-gguf-exp:q4-k-m';
+const LOCAL_BOLT_NAME = 'NVIDIA Nemotron 3.5 Bolt E4B';
+
+export function writeOnDeviceAiBadge(badge, mode) {
+  const tag = String(mode ?? '').match(/^Local (?:model\s*·\s*|agent:\s*)(\S+)$/)?.[1];
+  const isLocalBolt = tag === LOCAL_BOLT_TAG;
+  badge.textContent = isLocalBolt ? LOCAL_BOLT_NAME : mode;
+  badge.title = isLocalBolt ? `Ollama tag: ${LOCAL_BOLT_TAG}` : '';
+}

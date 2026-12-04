@@ -62,20 +62,37 @@ export async function validateFutureScene(plan,index,native,signal){
  const v=JSON.parse((await native.view(signal)).j2000);if(angle(v,scene.direction)>.1)throw Error('Stellar comparison center changed.');
  return {valid:true,scope:'Native stellar positions and bounded comparison scene; long-term projection, not a guaranteed future observation.'};
 }
+// Pace the Hyades against a total frame budget, not render time plus a fixed wait.
+export function clusterFrameWaitMs(renderMs) {
+  return Math.max(4, 33 - Math.max(0, renderMs));
+}
+
 export function createFuturePlayback(plan,native){
- const config=plan.id==='star_cluster'?plan.futureSky:FUTURE_SKY,frame=plan.id==='star_cluster'?native.clusterFrame:native.futureSkyFrame;
+  const paceCluster = plan.id === 'star_cluster';
+ const config=paceCluster?plan.futureSky:FUTURE_SKY,frame=paceCluster?native.clusterFrame:native.futureSkyFrame;
  let controller=null,pending=Promise.resolve(),fraction=0,playing=false,error=null,updates=0;
  const snapshot=()=>({playing,fraction,elapsedYears:fraction*config.years,julianDay:plan.futureSky.startJd+fraction*config.days,updates,error});
- return {snapshot,get pending(){return pending;},async pause(){controller?.abort();await pending;return snapshot();},
+ return {snapshot,async pause(){controller?.abort();await pending;return snapshot();},
   async seek(index){await this.pause();fraction=index===1?1:0;error=null;return snapshot();},
   play(){
    if(playing)return pending;if(fraction>=1)fraction=0;controller=new AbortController();const signal=controller.signal,startFraction=fraction,started=performance.now();playing=true;error=null;
    pending=(async()=>{try{
-    while(!signal.aborted){const p=Math.min(1,(performance.now()-started)/(config.durationMs*(1-startFraction))),eased=p*p*(3-2*p),next=startFraction+(1-startFraction)*eased;
-     await frame(plan.futureSky.startJd,plan.futureSky.startJd+next*config.days,plan.futureSky.direction,plan.futureSky.fov);
-     fraction=next;updates++;if(p===1)break;await new Promise(r=>setTimeout(r,25));
+    let recoveryMs = 0, recoveryCount = 0;
+    while(!signal.aborted){const frameStarted = performance.now(); const p =Math.min(1,(performance.now()-started - recoveryMs)/(config.durationMs*(1-startFraction))),eased=p*p*(3-2*p),next=startFraction+(1-startFraction)*eased;
+     const renderEpoch = () => frame(plan.futureSky.startJd,plan.futureSky.startJd+next*config.days,plan.futureSky.direction,plan.futureSky.fov);
+     try { await renderEpoch(); } catch (e) {
+       if (!paceCluster || signal.aborted || e?.name !== 'TimeoutError' || recoveryCount >= 3) throw e;
+       recoveryCount++;
+       // Keep the same epoch on a transient native timeout; do not jump ahead.
+       await delay(180, undefined, { signal });
+       await renderEpoch();
+       recoveryMs += performance.now() - frameStarted;
+       }
+       fraction=next;updates++;if(p===1)break;
+       if (paceCluster) await delay(Math.max(recoveryCount ? 25 : 4, clusterFrameWaitMs(performance.now() - frameStarted)), undefined, { signal });
+       else await delay(25);
     }
-   }catch(e){error=e.message;}finally{playing=false;}})();return pending;
+   }catch(e){error=signal.aborted ? null : e.message;}finally{playing=false;}})();return pending;
   }
  };
 }

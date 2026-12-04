@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {FUTURE_SETTINGS} from '../core/celestial/future-sky.mjs';
 import {buildScenario, applyScenarioScene, restoreScenario} from '../core/celestial/scenarios.mjs';
@@ -8,8 +9,9 @@ const culture='StelSkyCultureMgr.currentSkyCultureID';
 const names='AsterismMgr.namesDisplayed', isolate='AsterismMgr.isolateAsterismSelected';
 const members=[53910,54061,58001,59774,62956,65378,67301];
 
-test('future sky uses the installed seven-star asterism named exactly Big Dipper in English',{skip:!process.env.STELLARIUM_DATA_DIR && 'requires a provisioned Stellarium catalog'},async()=>{
- const file=`${process.env.STELLARIUM_DATA_DIR}/skycultures/${FUTURE_SETTINGS[culture]}/index.json`;
+test('future sky uses the installed seven-star asterism named exactly Big Dipper in English',async t=>{
+ if(!existsSync(new URL('../.local/stellarium/win64/',import.meta.url)))return t.skip('Offline Stellarium not provisioned');
+ const file=new URL(`../.local/stellarium/win64/app/skycultures/${FUTURE_SETTINGS[culture]}/index.json`,import.meta.url);
  const catalog=JSON.parse(await readFile(file,'utf8'));
  const matches=catalog.asterisms.filter(a=>a.common_name?.english==='Big Dipper');
  assert.equal(matches.length,1);

@@ -41,13 +41,32 @@ export function validateMarsNativeControl(body){
 
 // Native clock owns continuous motion. Only bounded actions/epochs derived from
 // the revalidated server-held route reach this adapter; it is not an agent tool.
+// Keep most of the transfer at cruise tempo. Slow the real Stellarium clock
+// before the disc fills the view, so surface features cannot visibly alias.
+export function createMarsNativePacing(days, cruiseSeconds = MARS_CINEMATIC.flightSeconds) {
+  const cruiseRate = days / cruiseSeconds;
+  const approachRate = Math.min(cruiseRate, .55);
+  const slowDays = Math.min(6, days / 4);
+  const slowStart = 1 - slowDays / days;
+  const closeupStart = 1 - Math.min(4, slowDays * 2 / 3) / days;
+  return {
+    cruiseRate, approachRate, slowStart, closeupStart,
+    rateAt: fraction => fraction >= 1 ? 0 : fraction >= slowStart ? approachRate : cruiseRate,
+    secondsLeft: fraction => (Math.max(0, slowStart - fraction) * days / cruiseRate)
+      + (Math.max(0, 1 - Math.max(slowStart, fraction)) * days / approachRate),
+  };
+}
+
 export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),interval=setInterval,clear=clearInterval}={}){
+  const pacing = createMarsNativePacing(route.days);
+  let liveRate = pacing.cruiseRate;
  let fraction=0,playing=false,closed=false,error=null,anchor=0,startFraction=0,queue=Promise.resolve(),camera={...DEFAULT_MARS_CAMERA},enhancedStars=false,focusTarget=null,scenePending=false,sceneVersion=0;
  const cinematic={enabled:false,phase:'manual',running:false,remaining:0,started:0,marsLocked:false};
  const first=route.path[0].jd,last=route.path.at(-1).jd;
- const snapshot=()=>({fraction,playing,closed,error,camera:{...camera},enhancedStars,focusTarget,cinematic:{enabled:cinematic.enabled,phase:cinematic.phase,running:cinematic.running},notice:focusTarget?'Native Stellarium · '+focusTarget+' inspection from a virtual observer, not a spacecraft camera.':MARS_NATIVE_NOTICE});
+ const snapshot=()=>({fraction,playing,playbackDaysPerSecond:playing?liveRate:0,closed,error,camera:{...camera},enhancedStars,focusTarget,cinematic:{enabled:cinematic.enabled,phase:cinematic.phase,running:cinematic.running},notice:focusTarget?'Native Stellarium · '+focusTarget+' inspection from a virtual observer, not a spacecraft camera.':MARS_NATIVE_NOTICE});
  const enqueue=fn=>{const task=queue.then(async()=>{if(closed)throw Error('Native mission is closed.');return fn();});queue=task.catch(()=>{});return task;};
- const clockFraction=()=>playing?Math.min(1,startFraction+(now()-anchor)/(MARS_CINEMATIC.flightSeconds*1000)):fraction;
+ const clockFraction = () => playing ? Math.min(1, startFraction + Math.max(0, now() - anchor) * liveRate / (1000 * route.days)) : fraction;
+ const closeupSeconds = () => Math.max(.1,pacing.secondsLeft(clockFraction())-.6);
  async function position(value){await io.rate(0);await io.epoch(first+(last-first)*value);fraction=value;playing=false;}
  async function freeze(){if(['pullback','reframe','mars-center','approach'].includes(cinematic.phase)){const state=await io.freezeCinematic(cinematic.phase==='approach');camera.fov=state.fov;}}
  async function pause(){
@@ -69,7 +88,7 @@ export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),inter
    if(cinematic.phase!=='earth')await io.cinematic(cinematic.phase==='pullback'?'overview':'reframe',cinematic.remaining/1000);
    cinematic.started=now();cinematic.running=true;return;
   }
-  if(!playing){if(fraction>=1)await position(0);await io.rate(route.days/MARS_CINEMATIC.flightSeconds);anchor=now();startFraction=fraction;playing=true;if(cinematic.enabled){cinematic.phase='cruise';cinematic.running=true;}}
+  if(!playing){if(fraction>=1)await position(0);liveRate = pacing.rateAt(fraction); await io.rate(liveRate);anchor=now();startFraction=fraction;playing=true;if(cinematic.enabled){cinematic.phase='cruise';cinematic.running=true;}}
  }
  function scene(fn){
   if(scenePending)return;scenePending=true;const version=sceneVersion;
@@ -92,16 +111,32 @@ export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),inter
    });
   }
   if(!playing)return;const next=clockFraction();fraction=Math.min(.9999,next);
+    if (next < 1 && pacing.rateAt(next) < liveRate) {
+      scene(async version => {
+        if (version !== sceneVersion || !playing) return;
+        // Change the native clock rate in place. Read back its epoch rather
+        // than jumping the rendered planet to a guessed timeline position.
+        await io.rate(pacing.approachRate);
+        const jde = await io.jde();
+        if (version !== sceneVersion || !playing) return;
+        const actual = (jde - first) / (last - first);
+        startFraction = Math.max(pacing.slowStart, Math.min(1, Number.isFinite(actual) ? actual : next));
+        fraction = Math.min(.9999, startFraction);
+        anchor = now();
+        liveRate = pacing.approachRate;
+      });
+      return;
+    }
   if(next===1)scene(async version=>{if(!playing)return;if(cinematic.enabled)await io.finishCinematic('Mars');if(version!==sceneVersion)return;await position(1);if(cinematic.enabled){cinematic.phase='arrival';cinematic.running=false;}});
   else if(cinematic.enabled&&cinematic.phase==='mars-center'&&now()-cinematic.started>=cinematic.remaining)scene(async version=>{
    await io.finishCinematic('mars-center');if(version!==sceneVersion)return;cinematic.marsLocked=true;
    cinematic.phase='approach';
-   const state=await io.cinematic('Mars',Math.max(.1,(1-clockFraction())*MARS_CINEMATIC.flightSeconds-.6));if(version!==sceneVersion)return;
+   const state=await io.cinematic('Mars',closeupSeconds());if(version!==sceneVersion)return;
    focusTarget='Mars';camera.fov=state.fov;
   });
-  else if(cinematic.enabled&&cinematic.phase==='cruise'&&next>=MARS_CINEMATIC.approachFraction)scene(async version=>{
-   if(cinematic.marsLocked){cinematic.phase='approach';const state=await io.cinematic('Mars',Math.max(.1,(1-clockFraction())*MARS_CINEMATIC.flightSeconds-.6));if(version===sceneVersion)camera.fov=state.fov;return;}
-   const remaining=Math.min(MARS_CINEMATIC.marsCenterMs,Math.max(0,(1-clockFraction())*MARS_CINEMATIC.flightSeconds*1000*.25));
+  else if(cinematic.enabled&&cinematic.phase==='cruise'&&next>=pacing.closeupStart)scene(async version=>{
+   if(cinematic.marsLocked){cinematic.phase='approach';const state=await io.cinematic('Mars',closeupSeconds());if(version===sceneVersion)camera.fov=state.fov;return;}
+   const remaining=Math.min(MARS_CINEMATIC.marsCenterMs,Math.max(0,pacing.secondsLeft(clockFraction())*1000*.25));
    Object.assign(cinematic,{phase:'mars-center',started:now(),remaining});
    const state=await io.cinematic('mars-center',remaining/1000);if(version!==sceneVersion)return;
    focusTarget='Mars';camera.fov=state.fov;cinematic.started=now();
@@ -137,7 +172,6 @@ export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),inter
 }
 
 async function launchNativeMission(route,size,signal){
- if(process.platform!=='win32'||process.arch!=='x64')throw Error('Owned native Mars renderer not integrated on this platform.');
  const catalog=nativeMarsCatalog('',route,{cameras:true}),secret=credential();if(!secret)throw Error('Start the local planetarium before opening the native mission.');
  const headers={Authorization:'Basic '+Buffer.from(':'+secret).toString('base64')};let zoom,child,startedAt,stopping=false,stopped,wire=Promise.resolve();
  const stop=()=>stopped??=(async()=>{stopping=true;await zoom?.stop();if(child&&child.exitCode===null){const done=new Promise(resolve=>child.once('exit',resolve));child.kill();await Promise.race([done,delay(3000)]);}})();

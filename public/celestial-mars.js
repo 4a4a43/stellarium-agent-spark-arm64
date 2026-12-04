@@ -43,7 +43,9 @@ export function createCelestialMars({onClose}){
  }
  function closeInfo(){$('mars-object-info').hidden=true;$('mars-object-data').replaceChildren();}
  function showInfo(data){$('mars-object-info').hidden=false;$('mars-object-name').textContent=data.selected?data.name:'No object selected';$('mars-object-context').textContent=data.context?.utc?'STELLARIUM · '+data.context.utc+' · mission time':'Local mission viewer';$('mars-object-data').replaceChildren(data.selected?organizedObjectInfo(data):document.createTextNode('Click closer to a visible object, or use Inspect Earth or Inspect Mars.'));$('mars-object-info').scrollTop=0;}
+ let nativePlaybackRate = null;
  function syncNative(state){
+   nativePlaybackRate = state.playbackDaysPerSecond;
   if(!nativeMode||!report)return;
   $('celestial-mars-native-status').hidden=true;
   $('celestial-mars-renderer').textContent=state.focusTarget?'Native Stellarium · '+state.focusTarget+' close-up · mission-time simulation':'Native Stellarium · planned transfer orbit · enlarged spacecraft marker';
@@ -101,7 +103,7 @@ export function createCelestialMars({onClose}){
   const intro=cinematic?.enabled&&['earth','pullback','reframe'].includes(cinematic.phase),complete=fraction===1&&!playing;
   $('mars-flight-status').textContent=complete?'INTERCEPT COMPLETE':intro?'EARTH DEPARTURE':playing?(fraction>=.64?'MARS APPROACH':'TRANSFER COAST'):fraction===0?'READY':'PAUSED';
   dashboard.dataset.moving=String(playing||intro&&cinematic.running);
-  $('mars-flight-pace').textContent=playing?(report.route.days/(MISSION_PLAYBACK_MS/1000)).toFixed(2)+' simulated days / playback second':intro&&cinematic.running?'Camera sequence · mission clock held':complete?'Mission clock stopped at intercept':'Mission clock paused';
+  $('mars-flight-pace').textContent=playing?(nativeMode && Number.isFinite(nativePlaybackRate) ? nativePlaybackRate : (report.route.days/(MISSION_PLAYBACK_MS/1000))).toFixed(2)+' simulated days / playback second':intro&&cinematic.running?'Camera sequence · mission clock held':complete?'Mission clock stopped at intercept':'Mission clock paused';
  }
  function update({fraction,playing,cinematic}){
   const frame=plot.update(fraction);if(!frame)return;
@@ -113,7 +115,7 @@ export function createCelestialMars({onClose}){
   const intro=cinematic?.enabled&&['earth','pullback','reframe'].includes(cinematic.phase),moving=playing||intro&&cinematic.running;
   $('celestial-mars-play').textContent=moving?'Playing…':fraction===1?'Replay journey':'Play journey';$('celestial-mars-play').setAttribute('aria-pressed',String(moving));
   $('celestial-mars-replay').textContent=nativeMode&&!reduced.matches?'Replay cinematic':'Replay';
-  $('celestial-mars-phase').textContent=complete?'Mars intercept reached · transfer complete. Orbital capture is not simulated.':intro?(cinematic.running?(cinematic.phase==='earth'?'Earth departure · preparing our journey…':cinematic.phase==='reframe'?'Framing the solar system · Earth stays in view.':'Pulling back · tracking Earth.'):'Camera paused · Play continues the reveal.'):cinematic?.phase==='mars-center'?'Following Mars · preparing approach':cinematic?.phase==='approach'?'Approaching Mars · cinematic camera':playing?(fraction<.12?'Departure · leaving Earth on the transfer orbit':'Cruise · 45-second journey'):reduced.matches?'Paused · reduced motion. Play or scrub when ready.':'Paused · the native sky is preserved.';
+  $('celestial-mars-phase').textContent=complete?'Mars intercept reached · transfer complete. Orbital capture is not simulated.':intro?(cinematic.running?(cinematic.phase==='earth'?'Earth departure · preparing our journey…':cinematic.phase==='reframe'?'Framing the solar system · Earth stays in view.':'Pulling back · tracking Earth.'):'Camera paused · Play continues the reveal.'):cinematic?.phase==='mars-center'?'Following Mars · preparing approach':cinematic?.phase==='approach'?'Approaching Mars · cinematic camera':playing?(fraction<.12?'Departure · leaving Earth on the transfer orbit':'Cruise · faster playback'):reduced.matches?'Paused · reduced motion. Play or scrub when ready.':'Paused · the native sky is preserved.';
  }
  function dispose(){autoOpen=false;surface.clear();closeInfo();native.close();clearTimeout(seekTimer);player?.dispose();plot?.dispose();clearArrival();player=null;plot=null;nativeMode=false;nativeOpening=false;}
  function clear(){dispose();$('celestial-mars-native-frame').hidden=true;delete $('celestial-mars-native-frame').dataset.captureAt;report=null;view.hidden=true;missionControls.hidden=true;details.hidden=true;viewport.classList.remove('mars-active');$('data-badge').textContent='ACTUAL STELLARIUM';$('plot-title').textContent='Planetarium workspace';}

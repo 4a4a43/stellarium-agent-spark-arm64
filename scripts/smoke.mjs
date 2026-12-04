@@ -18,5 +18,7 @@ try {
   assert.equal((await (await get('/api/status')).json()).local,true);
   assert.ok((await (await get('/api/observations?dataset=planet')).json()).points.length>0);
   assert.ok((await (await get('/api/real-observations?id=kepler69-q3')).json()).points.length>0);
+  const release=await fetch(base+'/api/celestial/handoff',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  assert.equal(release.status,200);assert.deepEqual(await release.json(),{released:true});
   console.log('PASS: three HTML routes, canvas assets, local status, synthetic and Kepler measurements');
 } finally {server.close();server.closeAllConnections();}

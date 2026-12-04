@@ -1,3 +1,4 @@
+import { writeOnDeviceAiBadge } from './device-info.js';
 import {beginJournal,clearJournal,preparedEvidence,reportConclusion} from './investigation-journal.js';
 import {createSurveyUI} from './survey.js';
 import {initCelestial,celestialRequest,celestialVisibility,celestialRunning,resetCelestial,renderCelestial,celestialDictationBusy,releaseExperiment,prepareCelestialRun} from './celestial.js';
@@ -64,7 +65,7 @@ const transitPlayer=createTransitPlayer();
 const mechanicalBench=createMechanicalBench();
 initDeviceInfo();
 const celestialCost=createLocalCost({prefix:'celestial',scope:'agent run',readyText:'Ask the local agent to measure tokens and estimate cloud API fees avoided. API fees only; this is not net savings.'});
-const survey=createSurveyUI({lock:lockControls,isLocal:()=>localAgentEnabled,onDetail:(r,target)=>{transitPlayer.reset();result=r;observations=target||null;$('single-observation').hidden=!r;if(r){resetChartView();renderResults();updateAnalysisViews();draw();$('analyze-sample').hidden=true;$('dataset-summary').textContent=`15,000 synthetic stellar light curves · Inspecting ${target.id}`;$('survey-detail-title').textContent=`Detailed follow-up · ${target.id}`;$('survey-detail-title').hidden=false;}},onLog:(payload,error)=>{$('trace').replaceChildren();for(const [title,detail] of payload?.trace||[['Investigation incomplete',error]]){const li=document.createElement('li'),strong=document.createElement('strong'),p=document.createElement('p');strong.textContent=title;p.textContent=detail;li.append(strong,p);$('trace').append(li);}$('status').textContent=payload?'COMPLETE':'FAILED';if(payload){$('mode').textContent=payload.planner.source;$('runtime').textContent=`${payload.planner.promptUsed?'LOCAL AGENT':'DETERMINISTIC DIAGNOSTIC'} / ${payload.metrics.calls} TOOL CALLS / ${(payload.elapsed/1000).toFixed(2)} s`;}}});
+const survey=createSurveyUI({lock:lockControls,isLocal:()=>localAgentEnabled,onDetail:(r,target)=>{transitPlayer.reset();result=r;observations=target||null;$('single-observation').hidden=!r;if(r){resetChartView();renderResults();updateAnalysisViews();draw();$('analyze-sample').hidden=true;$('dataset-summary').textContent=`15,000 synthetic stellar light curves · Inspecting ${target.id}`;$('survey-detail-title').textContent=`Detailed follow-up · ${target.id}`;$('survey-detail-title').hidden=false;}},onLog:(payload,error)=>{$('trace').replaceChildren();for(const [title,detail] of payload?.trace||[['Investigation incomplete',error]]){const li=document.createElement('li'),strong=document.createElement('strong'),p=document.createElement('p');strong.textContent=title;p.textContent=detail;li.append(strong,p);$('trace').append(li);}$('status').textContent=payload?'COMPLETE':'FAILED';if(payload){writeOnDeviceAiBadge($('mode'), payload.planner.source);$('runtime').textContent=`${payload.planner.promptUsed?'LOCAL AGENT':'DETERMINISTIC DIAGNOSTIC'} / ${payload.metrics.calls} TOOL CALLS / ${(payload.elapsed/1000).toFixed(2)} s`;}}});
 const config = {
   home: {crumb:'DISCOVERY ENGINE'},
   mechanical: {crumb:'MECHANICAL ENGINEER',eyebrow:'NVIDIA RTX / MECHANICAL ENGINEERING',title:'Mechanical Engineer',subtitle:'Design, test and compare lifting machines with your local AI agent.'},
@@ -101,7 +102,7 @@ for (const key of Object.keys(config)) $(key).addEventListener('click', () => {
 });
 function resetSky(){result=null;resetCelestial();$('status').textContent='READY';$('error').textContent='';$('trace').replaceChildren();metrics([['TARGETS','—',''],['SUN ALTITUDE','—','°'],['EVIDENCE','—','']]);$('finding-title').textContent='Your observing mission is ready.';$('finding-text').textContent='Run the local agent to survey the selected sky, rank targets and move Stellarium.';$('caveat').textContent='Stellarium computes catalog and ephemeris coordinates. Real observing conditions require weather, equipment and obstruction information not supplied by this demo.';}
 document.addEventListener('real-observation-run',event=>{const {phase,payload}=event.detail;if(phase==='start'){if(busy){event.preventDefault();return;}lockControls(true);celestialCost.start();}else{if(phase==='complete')celestialCost.show(payload);else celestialCost.fail(payload?.localUsage);lockControls(false);}});
-document.addEventListener('celestial-home',()=>{celestialCost.reset();if(demo==='celestial'){resetSky();if(isCelestialApplication)$('mode').textContent=startupMode;}});
+document.addEventListener('celestial-home',()=>{celestialCost.reset();if(demo==='celestial'){resetSky();if(isCelestialApplication)writeOnDeviceAiBadge($('mode'), startupMode);}});
 $('run').addEventListener('click', run);
 $('prompt').addEventListener('keydown',event=>{if(demo==='celestial'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!busy)run();}});
 $('analyze-sample').addEventListener('click',run);
@@ -208,7 +209,7 @@ async function run() {
       const li = document.createElement('li'), strong = document.createElement('strong'), p = document.createElement('p');
       strong.textContent = title; p.textContent = detail; li.append(strong, p); $('trace').append(li);
     }
-    $('status').textContent = 'COMPLETE'; $('mode').textContent = payload.planner.source;
+    $('status').textContent = 'COMPLETE'; writeOnDeviceAiBadge($('mode'), payload.planner.source);
     $('runtime').textContent = `${payload.planner.promptUsed ? 'LOCAL AGENT' : 'DETERMINISTIC TOOLS'} / ${payload.metrics.calls} TOOL CALLS / ${(payload.elapsed / 1000).toFixed(2)} s`;
     journal?.prepare(result.scenario?.id||result.mission,reportConclusion(result));journal?.ready();journal?.evidence(preparedEvidence(result));
     renderResults();updateAnalysisViews(); draw();
@@ -299,7 +300,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerleave', draw);
 new ResizeObserver(draw).observe(canvas);
-await fetch('/api/status').then(r => r.json()).then(s => {sampleCount=s.observationSamplesPerKind||1;localAgentEnabled=s.mode.startsWith('Local model');updateSampleLabel(); $('mode').textContent = s.mode; if (localAgentEnabled) $('controller-note').textContent = 'The local agent selects approved tools and reads their results. Controls set the experiment inputs. A report is accepted only after scientific validation.'; }).catch(() => {});
+await fetch('/api/status').then(r => r.json()).then(s => {sampleCount=s.observationSamplesPerKind||1;localAgentEnabled=s.mode.startsWith('Local model');updateSampleLabel(); writeOnDeviceAiBadge($('mode'), s.mode); if (localAgentEnabled) $('controller-note').textContent = 'The local agent selects approved tools and reads their results. Controls set the experiment inputs. A report is accepted only after scientific validation.'; }).catch(() => {});
 const startupMode=$('mode').textContent;
 initCelestial(()=>{if(demo==='celestial')resetSky();},()=>{commandNeedsRelease=false;return retireExperiment(true).drain;});
 

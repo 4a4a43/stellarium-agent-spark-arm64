@@ -69,8 +69,8 @@ export function initCelestialApplication(){
 
  const footer=element('footer','celestial-app-footer');footer.id='celestial-app-footer';
  const toggle=$('celestial-tools-toggle');
- footer.append($('device-summary'),$('celestial-home'),$('celestial-expand'),toggle);panel.append(footer);
- if(toggle.getAttribute('aria-expanded')==='false')document.body.append(toggle);
+ footer.append($('device-summary'),$('celestial-home'),$('celestial-expand'));panel.append(footer);
+ document.body.append(toggle);
  const status=element('div','celestial-app-status');status.setAttribute('aria-label','Planetarium status');status.append($('celestial-connection'),$('celestial-mouse-help'),$('celestial-start'));$('celestial-workspace').append(status);
  $('celestial-question-slot').querySelector('label').textContent='Ask your local agent';
  $('prompt').rows=4;$('prompt').setAttribute('aria-label','Research question for the local astronomy agent');

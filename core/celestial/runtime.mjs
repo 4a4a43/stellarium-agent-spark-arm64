@@ -7,7 +7,8 @@ import {minorCatalogWithDiscoveries} from './discovery-catalog.mjs';
 const base=new URL('../../.local/stellarium/',import.meta.url);
 export const framePath=new URL('profile/frames/celestial-live.jpg',base);
 export const runtimePath=new URL('win64/app/stellarium.exe',base);
-const profile=new URL('profile/',base),secret=new URL('password.txt',base);let owned;
+const profile=new URL('profile/',base),secret=new URL('password.txt',base);let owned, birth;
+export const ownedSkyIdentity=()=>ownsSky()?{pid:owned.pid,startedAt:birth}:null;
 export const isolatedPreview=process.env.CELESTIAL_ISOLATED_PREVIEW==='1';
 export const skyPort=isolatedPreview?8295:8095;
 export const ownsSky=()=>Boolean(owned?.pid&&owned.exitCode===null&&owned.signalCode===null);
@@ -27,11 +28,10 @@ export async function startIsolatedSky(){
   return launchStellarium();
 }
 export const credential=()=>existsSync(secret)?readFileSync(secret,'utf8').trim():'';
-// This inherited process launcher is Windows-only; an ELF installation is not yet an owned sky adapter.
-export const runtimeAvailable=()=>process.platform==='win32' && process.arch==='x64' && existsSync(runtimePath);
+export const runtimeAvailable=()=>existsSync(runtimePath);
 export function launchStellarium(){
-  if(owned&&owned.exitCode===null)return {started:true,owned:true};
-  if(!runtimeAvailable())throw Error('Owned native renderer unavailable. On Spark the Linux launcher integration is not qualified; no substitute sky is provided.');
+  if(ownsSky())return {started:true,owned:true};
+  if(!runtimeAvailable())throw Error('Stellarium is not staged. See README.md for the required offline runtime.');
   mkdirSync(new URL('frames/',profile),{recursive:true});
   const minorPath=new URL('data/ssystem_minor.ini',profile);
   mkdirSync(new URL('data/',profile),{recursive:true});
@@ -47,7 +47,7 @@ export function launchStellarium(){
   writeFileSync(new URL('config.ini',profile),offline);
   // This interactive renderer must remain drawable; hidden/minimized rendering
   // is not qualified. The future desktop capture shell owns its presentation.
-  const startedAt=Date.now();owned=spawn(fileURLToPath(runtimePath),['--user-dir',fileURLToPath(profile),'--config-file',fileURLToPath(new URL('config.ini',profile)),'--screenshot-dir',fileURLToPath(new URL('frames/',profile)),'--full-screen','no','--latitude','37.3382','--longitude','-121.8863','--altitude','25','--fov','70'],{cwd:fileURLToPath(new URL('win64/app/',base)),windowsHide:false,stdio:'ignore'});
+  const startedAt=birth=Date.now();owned=spawn(fileURLToPath(runtimePath),['--user-dir',fileURLToPath(profile),'--config-file',fileURLToPath(new URL('config.ini',profile)),'--screenshot-dir',fileURLToPath(new URL('frames/',profile)),'--full-screen','no','--latitude','37.3382','--longitude','-121.8863','--altitude','25','--fov','70'],{cwd:fileURLToPath(new URL('win64/app/',base)),windowsHide:false,stdio:'ignore'});
   if(owned.pid)writeFileSync(new URL('process.json',base),JSON.stringify({pid:owned.pid,startedAt}));
   owned.on('error',()=>{});return {started:true,owned:true};
 }

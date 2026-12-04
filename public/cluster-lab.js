@@ -1,7 +1,7 @@
 // The native sky remains the primary view. This independent projection uses only returned GPU frames.
 export function clusterLab(root,token,pauseNative){
  const add=(parent,tag,text)=>{const e=document.createElement(tag);e.textContent=text??'';parent.append(e);return e;};
- const panel=add(root,'details'),title=add(panel,'summary','Hypothetical seeded GPU cluster');add(panel,'p','Independent self-gravitating particles, not the Hyades. Fixed-scale XY projection in parsecs.');
+ const panel=add(root,'details');add(panel,'summary','Hypothetical seeded GPU cluster');add(panel,'p','Independent self-gravitating particles, not the Hyades. Fixed-scale XY projection in parsecs.');
  const select=(label,values)=>{const l=add(panel,'label',label+' '),s=add(l,'select');for(const v of values)s.add(new Option(v,v));return s;};
  const count=select('Particle count',[256,1024]),ratio=select('Initial K / |U|',[0.5,1.5]),seed=add(add(panel,'label','Seed '),'input');seed.type='number';seed.min=0;seed.max=2147483647;seed.value='7';
  const run=add(panel,'button','Run GPU model'),msg=add(panel,'p'),output=add(panel,'div');let abort,raf=0;
