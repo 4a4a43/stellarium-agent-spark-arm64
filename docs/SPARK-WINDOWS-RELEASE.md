@@ -6,17 +6,17 @@ This is the **Windows 11 ARM64 RTX Spark** distribution. The repository's `main`
 
 Prerequisites: Windows 11 running natively on ARM64; NVIDIA's Windows ARM64 driver for this Spark; Git; and Hermes Desktop for the default in-app preview. Allow at least 25 GB of free disk for the release assets, unpacked model, and renderer. Windows may ask for permission to install Stellarium. The project does not require a separate browser for the default workflow, npm packages, or a cloud model.
 
-Use the [private release](https://github.com/4a4a43/celestial-test-spark-arm64/releases/tag/spark-windows-arm64-v1.0.0) while signed in to GitHub. Download its named assets (not the automatically generated source archives) into one directory. With an authenticated GitHub CLI, these commands fetch exactly those named assets:
+Use the [private release](https://github.com/4a4a43/stellarium-agent-spark-arm64/releases/tag/spark-windows-arm64-v1.0.0) while signed in to GitHub. Download its named assets (not the automatically generated source archives) into one directory. With an authenticated GitHub CLI, these commands fetch exactly those named assets:
 
 ```powershell
 $release = 'spark-windows-arm64-v1.0.0'
-$pin = gh release view $release --repo 4a4a43/celestial-test-spark-arm64 --json targetCommitish --jq .targetCommitish
+$pin = gh release view $release --repo 4a4a43/stellarium-agent-spark-arm64 --json targetCommitish --jq .targetCommitish
 if ($LASTEXITCODE -or $pin -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot read the release commit pin' }
-git clone --branch $release --depth 1 https://github.com/4a4a43/celestial-test-spark-arm64.git stellarium-agent
+git clone --branch $release --depth 1 https://github.com/4a4a43/stellarium-agent-spark-arm64.git stellarium-agent
 if ($LASTEXITCODE) { throw 'Clone failed' }
 cd stellarium-agent
 if ((git rev-parse HEAD) -cne $pin -or $LASTEXITCODE) { throw 'Checkout did not match the release' }
-gh release download spark-windows-arm64-v1.0.0 --repo 4a4a43/celestial-test-spark-arm64 --dir .local/release-assets
+gh release download spark-windows-arm64-v1.0.0 --repo 4a4a43/stellarium-agent-spark-arm64 --dir .local/release-assets
 if ($LASTEXITCODE) { throw 'Release asset download failed' }
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-spark-arm64.ps1 -AssetDirectory .local/release-assets -InstallDependencies
 ```

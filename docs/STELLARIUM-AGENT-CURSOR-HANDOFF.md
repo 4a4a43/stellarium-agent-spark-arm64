@@ -171,7 +171,7 @@ Use native Node ≥22.12; no `npm install` for the shell. Visit the same loopbac
 
 ### Linux ARM64 tester: DGX Spark only
 ```sh
-git clone https://github.com/4a4a43/celestial-test-spark-arm64.git
+git clone https://github.com/4a4a43/stellarium-agent-spark-arm64.git
 cd celestial-test-spark-arm64
 uname -m                       # expect aarch64
 node -p '[process.version, process.platform, process.arch]'  # linux, arm64
