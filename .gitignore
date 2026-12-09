@@ -1,5 +1,6 @@
 # Machine-local runtimes, credentials, and model artifacts
 .local/
+/release-assets/
 .env*
 *.bundle
 *.log

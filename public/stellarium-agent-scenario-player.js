@@ -24,7 +24,7 @@ export function stopScenario(restore=false){
  const old=active;if(!old)return;if(old.future||old.continuous){active=null;old.stop(restore);return;}old.playing=false;old.cancelled=true;active=null;
  if(restore)void Promise.resolve(old.pending).catch(()=>{}).then(()=>fetch('/api/celestial/scenario',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:old.token,action:'restore'})})).catch(()=>{});
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){if(active.continuous||active.future){active.pause();return;}active.epoch++;active.playing=false;active.play.textContent='Play scenes';active.play.setAttribute('aria-pressed','false');}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseScenario();});
 export function renderScenario(scenario){
  stopScenario();if(scenario.id==='sunrise-year'){const ui=createSunriseUI(scenario);active=ui.state;return ui.root;}if(scenario.satellitePlayback){const ui=createSatelliteUI(scenario);active=ui.state;return ui.root;}if(scenario.futureSky){const ui=createFutureSkyUI(scenario);active=ui.state;return ui.root;}const root=el('section',undefined,'celestial-scenario');root.setAttribute('aria-label','Prepared STEM scenario');
  const title=el('h3',scenario.title),intro=el('p','Actual native scenes · simulated time · no model call per playback step','scenario-context'),status=el('p',undefined,'scenario-scene-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
