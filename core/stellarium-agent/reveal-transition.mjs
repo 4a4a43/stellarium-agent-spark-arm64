@@ -1,6 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
 export const REVEAL_TIMING=Object.freeze({fadeMs:1800,steps:24,atmosphereHoldMs:2300,settleMs:650});
+export const REVEAL_ORANGE=Object.freeze([1,.55,.2]);
 
 // Fixed visual transitions only. IDs, duration and easing are not model arguments.
 async function ramp(write, signal, timing=REVEAL_TIMING) {
@@ -53,21 +54,21 @@ export async function dramaticReveal(native,signal,write,timing=REVEAL_TIMING){
  await revealSkyAndGround(native,signal,apply,timing);
  return [...final].map(([id,value])=>({id,value}));
 }
-export async function revealTransition(index,native,signal){
+export async function revealTransition(index,native,signal,{gridColor,timing=REVEAL_TIMING}={}){
  const p=await native.properties(signal);
  if(index===2&&p['LandscapeMgr.landscapeDisplayed']?.value){
   const start=p['LandscapeMgr.flagLandscapeUseTransparency']?.value?p['LandscapeMgr.landscapeTransparency'].value:0;
   await native.setProperty('LandscapeMgr.landscapeTransparency',start,signal);
   await native.setProperty('LandscapeMgr.flagLandscapeUseTransparency',true,signal);
-  await ramp(t=>native.setProperty('LandscapeMgr.landscapeTransparency',start+(1-start)*t,signal),signal);
+  await ramp(t=>native.setProperty('LandscapeMgr.landscapeTransparency',start+(1-start)*t,signal),signal,timing);
  }
- if(index===1&&!p['GridLinesMgr.galacticGridDisplayed']?.value){
-  const color=p['GridLinesMgr.galacticGridColor']?.value;
-  const rgb=typeof color==='string'?JSON.parse(color):color;
+ if(index===1&&(!p['GridLinesMgr.galacticGridDisplayed']?.value||!p['GridLinesMgr.gridlinesDisplayed']?.value)){
+  if(!p['GridLinesMgr.galacticGridColor']?.isWritable)throw Error('Native grid color is unavailable for the reveal.');
+  const raw=gridColor??p['GridLinesMgr.galacticGridColor'].value,rgb=typeof raw==='string'?JSON.parse(raw):raw;
   if(!Array.isArray(rgb)||rgb.length!==3||!rgb.every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error('Native grid color is unavailable for the reveal.');
   await native.setProperty('GridLinesMgr.galacticGridColor',[0,0,0],signal);
   await native.setProperty('GridLinesMgr.gridlinesDisplayed',true,signal);
   await native.setProperty('GridLinesMgr.galacticGridDisplayed',true,signal);
-  await ramp(t=>native.setProperty('GridLinesMgr.galacticGridColor',rgb.map(v=>v*t),signal),signal);
+  await ramp(t=>native.setProperty('GridLinesMgr.galacticGridColor',rgb.map(v=>v*t),signal),signal,timing);
  }
 }

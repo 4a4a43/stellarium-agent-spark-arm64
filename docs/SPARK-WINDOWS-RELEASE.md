@@ -37,7 +37,7 @@ Use Hermes Preview only for QA or an experiment with web-specific controls or vi
 
 - `-VerifyOnly` verifies the bundle without installing or staging anything.
 - `-PrepareOnly` stages the runtime and exact model and runs data and shell checks without starting services. Stellarium must already be installed unless `-InstallDependencies` is supplied.
-- For development, clone or switch to `windows-arm64` in a separate checkout; leave the release tag fixed.
+- For the latest demo baseline, clone `windows-arm64` in a separate checkout and verify the full commit SHA from your handoff. Use the same named v1.0.0 assets with the branch launcher only after its `-VerifyOnly` passes. Do not switch the source checkout to the asset release tag or move that tag. See the [native demo prompts and behavior checklist](NATIVE-DEMO-BASELINE.md).
 
 ## Qualification boundaries
 

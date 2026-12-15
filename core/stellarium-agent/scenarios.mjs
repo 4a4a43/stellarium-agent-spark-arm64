@@ -1,4 +1,4 @@
-import {revealTransition} from './reveal-transition.mjs';
+import {revealTransition,REVEAL_ORANGE} from './reveal-transition.mjs';
 import catalogManifest from '../../datasets/stellarium-agent/scenario-catalog-manifest.json' with {type:'json'};
 import {readFile,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -33,7 +33,7 @@ export async function applyScenarioScene(plan,index,native,signal){
   if(Math.abs(current.time.jday-scene.julianDay)>1/86400||current.time.timerate!==0)await native.scenarioTime(scene.julianDay,signal);
  }else{await native.scenarioLocation(scene.observer,signal);await native.scenarioTime(scene.julianDay,signal);}
  const values={...BASE,...scene.settings},end={};for(const id of ['Oculars.enableCCD','Oculars.enableOcular']){end[id]=values[id];delete values[id];}
- if(plan.id==='reveal')await revealTransition(index,native,signal);
+ if(plan.id==='reveal')await revealTransition(index,native,signal,{gridColor:values['GridLinesMgr.galacticGridColor']});
  await properties(native,values,signal);
  if(plan.id==='reveal'){
   const direction=JSON.parse((await native.view(signal)).j2000);
@@ -98,7 +98,7 @@ export async function buildScenario(id,context,native,signal){
   const pose={azimuthDeg:(180-Math.atan2(v[1],v[0])*180/Math.PI+360)%360,altitudeDeg:Math.asin(Math.max(-1,Math.min(1,v[2]/length)))*180/Math.PI,fov:original.fov};
   const base={...original.properties,'Oculars.enableOcular':false,'Oculars.enableCCD':false,'Oculars.flagHideGridsLines':false,'LandscapeMgr.atmosphereDisplayed':false,'LandscapeMgr.landscapeDisplayed':true,'LandscapeMgr.flagLandscapeUseTransparency':false,'LandscapeMgr.landscapeTransparency':0,'GridLinesMgr.gridlinesDisplayed':false,'GridLinesMgr.equatorGridDisplayed':false,'GridLinesMgr.galacticGridDisplayed':false};
   // Keep opacity and visibility together so the native fade cannot flash the ground back on.
-  const mapped={...base,'GridLinesMgr.galacticGridDisplayed':true,'GridLinesMgr.gridlinesDisplayed':true};
+  const mapped={...base,'GridLinesMgr.galacticGridColor':REVEAL_ORANGE,'GridLinesMgr.galacticGridDisplayed':true,'GridLinesMgr.gridlinesDisplayed':true};
   const hiddenGround={'LandscapeMgr.landscapeDisplayed':false,'LandscapeMgr.flagLandscapeUseTransparency':true,'LandscapeMgr.landscapeTransparency':1};
   plan.scenes.push(
     scene('01 · Reveal the sky',{pose,settings:{...base},caption:'Atmosphere hidden: daylight scattering is removed in this idealized rendering. The selected instant has not changed to nighttime.'}),
