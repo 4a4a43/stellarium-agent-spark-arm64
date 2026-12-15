@@ -30,7 +30,7 @@ import {catalogTargets} from './core/galaxy/catalog.mjs';
 import {stellariumAdapter,validateViewGesture} from './core/stellarium-agent/adapter.mjs';
 import {validateCelestialRequest} from './core/stellarium-agent/science.mjs';
 import {stageCluster,clusterIntro,withClusterIntro} from './core/stellarium-agent/star-cluster.mjs';
-import {runtimeAvailable,launchStellarium,stopOwnedStellarium,framePath,isolatedPreview,startIsolatedSky,ownsSky} from './core/stellarium-agent/runtime.mjs';
+import {runtimeAvailable,launchStellarium,stopOwnedStellarium,framePath,isolatedPreview,startIsolatedSky,ownsSky,ownedSkyIdentity,credential,skyPort} from './core/stellarium-agent/runtime.mjs';
 import {createFrameCapture} from './core/stellarium-agent/frames.mjs';
 import {nativePick,validatePick} from './core/stellarium-agent/picking.mjs';
 import {planQuestion} from './core/stellarium-agent/questions.mjs';
@@ -115,6 +115,9 @@ export const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if(req.method==='POST'&&req.headers.origin&&![`http://localhost:${port}`,`http://127.0.0.1:${port}`].includes(req.headers.origin)){res.writeHead(403);res.end();return;}
+    if(nativeMars.inPlaceActive()&&/^\/api\/(?:celestial\/|experiments\/)/.test(url.pathname)&&!url.pathname.startsWith('/api/celestial/mars-native/')&&!['/api/celestial/status','/api/celestial/handoff','/api/celestial/home','/api/celestial/journal'].includes(url.pathname)){
+      res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Finish or hand off the same-window Mars mission before changing the sky.'}));return;
+    }
     if(url.pathname==='/api/experiments/cluster'){
       const body=await readJsonBody(req,500,'Seeded cluster');
       if(req.method!=='POST'||!scenarioSession||scenarioSession.plan.id!=='star_cluster'||body.token!==scenarioSession.token||Date.now()>scenarioSession.expiresAt||Object.keys(body).some(k=>!['token','particleCount','seed','virialRatio'].includes(k)))throw Error('Ask for the Hyades before running a hypothetical cluster.');
@@ -172,18 +175,26 @@ export const server = http.createServer(async (req, res) => {
       res.setHeader('Cache-Control','no-store');
       if(req.method==='POST'&&path==='start'){
         const body=await readJsonBody(req,600,'Native mission request');validateMarsNativeOwner(body);
-        if(Object.keys(body).some(k=>!['missionId','requestId','width','height'].includes(k)))throw Error('Unsupported native mission opening parameters.');
-        validateViewportSize({width:body.width,height:body.height});
+        if(Object.keys(body).some(k=>!['missionId','requestId','width','height','presentation'].includes(k))||body.presentation!==undefined&&body.presentation!=='in-place')throw Error('Unsupported native mission opening parameters.');
+        let inPlace=null;
+        if(body.presentation==='in-place'){
+          if(process.env.CELESTIAL_MARS_IN_PLACE!=='1')throw Error('In-place Mars playback is not enabled.');
+          const identity=ownedSkyIdentity();
+          if(!identity||viewTask||running||lensBusy||lensDrain||streamActive||scenarioSession||studySession||clockMode!=='live')throw Error('In-place Mars playback requires the idle owned native sky and no Preview stream.');
+          if(body.width!==undefined||body.height!==undefined)throw Error('In-place Mars playback preserves the existing window size.');
+          inPlace={port:skyPort,secret:credential(),catalog:fileURLToPath(new URL('./.local/stellarium/profile/data/ssystem_minor.ini',import.meta.url)),backup:fileURLToPath(new URL('./.local/stellarium/mars-in-place-recovery.ini',import.meta.url)),assertOwned:()=>{const current=ownedSkyIdentity();if(!current||current.pid!==identity.pid||current.startedAt!==identity.startedAt)throw Error('The owned native Stellarium window changed.');}};
+        }else validateViewportSize({width:body.width,height:body.height});
         if(running)throw Error('Wait for the current investigation to finish.');
         if(!marsMissionSession||body.missionId!==marsMissionSession.id||Date.now()>marsMissionSession.expiresAt)throw Error('Run Next Stop: Mars before opening its native view.');
         const controller=new AbortController(),disconnected=()=>{if(!res.writableEnded)controller.abort();};res.once('close',disconnected);
-        try{const state=await nativeMars.open(body,marsMissionSession.route,controller.signal);if(!res.destroyed){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(state));}}finally{res.removeListener('close',disconnected);}return;
+        try{const state=await nativeMars.open(body,marsMissionSession.route,controller.signal,inPlace);if(!res.destroyed){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(state));}}finally{res.removeListener('close',disconnected);}return;
       }
       if(req.method==='POST'&&path==='control'){
         const body=validateMarsNativeControl(await readJsonBody(req,600,'Native mission control'));
         const result=await nativeMars.control(body);res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
       }
       if(req.method==='GET'&&['status','stream'].includes(path)){
+        if(path==='stream'&&nativeMars.inPlaceActive())throw Error('In-place Mars is shown only in the native window.');
         if([...url.searchParams.keys()].some(k=>!['missionId','requestId'].includes(k)))throw Error('Unsupported native mission query.');
         const owner=validateMarsNativeOwner(Object.fromEntries(url.searchParams));
         const state=nativeMars.status(owner);
@@ -382,6 +393,7 @@ export const server = http.createServer(async (req, res) => {
       const askUtc=new Date().toISOString();
       const body = await readJsonBody(req);
       if (!['astronomy', 'orbital', 'galaxy','celestial'].includes(body.demo)) throw new Error('Choose a valid demo.');
+      if(body.demo==='celestial'&&nativeMars.inPlaceActive())throw Error('Hand off the active in-place Mars mission before starting another experiment.');
       if (typeof body.prompt !== 'string' || body.prompt.length > 4000) throw new Error('Prompt must contain at most 4,000 characters.');
       if(body.demo==='celestial'&&body.timeMode!==undefined){if(!['live','simulation'].includes(body.timeMode))throw Error('Invalid clock mode.');if(body.timeMode==='live')body.utc=computerClock().utc;}
       if (body.demo === 'astronomy' && ![...OBSERVATION_IDS,'survey'].includes(body.dataset)) throw new Error('Choose an observation kind.');

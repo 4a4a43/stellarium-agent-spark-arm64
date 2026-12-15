@@ -9,6 +9,7 @@ import {validateViewportSize} from './presentation.mjs';
 import {DEFAULT_MARS_CAMERA,marsCameraName,validateMarsCamera,MARS_INSPECTION_TARGETS,MARS_INSPECTION_MIN_FOV_DEG,marsPlanetFraming,MARS_CINEMATIC} from './mars-camera.mjs';
 import {nativePick,validatePick} from './picking.mjs';
 import {createCinematicZoom} from './mars-zoom.mjs';
+import {attachMarsCatalog} from './mars-in-place-session.mjs';
 
 const marsPort=isolatedPreview?8296:8096;
 const endpoint=`http://127.0.0.1:${marsPort}`,base=new URL('../../.local/stellarium/',import.meta.url),profile=new URL('mars-native-view/',base);
@@ -148,11 +149,12 @@ export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),inter
    if(!['resize','stars'].includes(body.action))sceneVersion++;
    return enqueue(async()=>{
    let objectInfo;
-   if(['camera','view','inspect','pick','seek','replay','manual'].includes(body.action))await manual();
+   const cruiseSeek=io.inPlace&&body.action==='seek'&&cinematic.enabled&&cinematic.phase==='cruise'&&body.fraction<pacing.closeupStart;
+   if(!cruiseSeek&&['camera','view','inspect','pick','seek','replay','manual'].includes(body.action))await manual();
    if(body.action==='pause')await pause();
    if(body.action==='prepare')await prepare();
    if(body.action==='tour'){if(!(cinematic.enabled&&cinematic.phase==='earth'&&!cinematic.running&&fraction===0&&cinematic.remaining===MARS_CINEMATIC.earthHoldMs))await prepare();await play();}
-   if(body.action==='seek')await position(body.fraction);
+   if(body.action==='seek'){if(cruiseSeek)await pause();await position(body.fraction);}
    if(body.action==='replay')await position(0);
    if(body.action==='resize')await io.resize({width:body.width,height:body.height});
    if(body.action==='camera'){await io.camera(body);camera=validateMarsCamera(body);focusTarget=null;}
@@ -171,14 +173,14 @@ export function createNativeMarsPlayer(io,route,{now=()=>performance.now(),inter
  };
 }
 
-async function launchNativeMission(route,size,signal){
- const catalog=nativeMarsCatalog('',route,{cameras:true}),secret=credential();if(!secret)throw Error('Start the local planetarium before opening the native mission.');
- const headers={Authorization:'Basic '+Buffer.from(':'+secret).toString('base64')};let zoom,child,startedAt,stopping=false,stopped,wire=Promise.resolve();
- const stop=()=>stopped??=(async()=>{stopping=true;await zoom?.stop();if(child&&child.exitCode===null){const done=new Promise(resolve=>child.once('exit',resolve));child.kill();await Promise.race([done,delay(3000)]);}})();
- async function request(path,params={},post=false){
-  signal.throwIfAborted();if(stopping)throw Error('Native mission stopped.');
-  const response=await fetch(endpoint+'/api/'+path+'?'+new URLSearchParams(params),{method:post?'POST':'GET',headers,redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(5000)])});
-  if(!response.ok)throw Error('Native mission '+path+' failed (HTTP '+response.status+').');
+export async function launchNativeMission(route,size,signal,inPlace=null){
+ const catalog=inPlace?null:nativeMarsCatalog('',route,{cameras:true}),secret=inPlace?.secret??credential();if(!secret)throw Error('Start the local planetarium before opening the native mission.');
+ const headers={Authorization:'Basic '+Buffer.from(':'+secret).toString('base64')};let zoom,child,startedAt,stopping=false,stopped,wire=Promise.resolve(),catalogLease;
+ const stop=()=>stopped??=(async()=>{stopping=true;await zoom?.stop();if(inPlace){await wire;await catalogLease?.close();}else if(child&&child.exitCode===null){const done=new Promise(resolve=>child.once('exit',resolve));child.kill();await Promise.race([done,delay(3000)]);}})();
+ async function request(path,params={},post=false,cleanup=false){
+  if(!cleanup){signal.throwIfAborted();if(stopping)throw Error('Native mission stopped.');}
+  const response=await fetch((inPlace?`http://127.0.0.1:${inPlace.port}`:endpoint)+'/api/'+path+'?'+new URLSearchParams(params),{method:post?'POST':'GET',headers,redirect:'error',signal:cleanup?AbortSignal.timeout(5000):AbortSignal.any([signal,AbortSignal.timeout(5000)])});
+  if(!response.ok)throw Object.assign(Error('Native mission '+path+' failed (HTTP '+response.status+').'),{status:response.status});
   let bytes=0,parts=[];for await(const part of response.body){bytes+=part.length;if(bytes>256000)throw Error('Native mission response exceeds limit.');parts.push(part);}const text=Buffer.concat(parts).toString('utf8');
   if(!post)return params.format==='html'?text:JSON.parse(text);if(text.trim()!=='ok'&&!(path==='main/focus'&&text.trim()==='true'))throw Error('Stellarium did not accept the native mission operation.');
  }
@@ -186,16 +188,16 @@ async function launchNativeMission(route,size,signal){
  let viewCache=null,viewAt=0,starBaseline=null,cinematicTarget=null,earthReady=false;
  zoom=createCinematicZoom({write:fov=>code('StelMovementMgr.zoomTo('+fov+',0.06);')});
  async function selected(){
-  let info;try{info=await request('objects/info',{format:'json'});}catch(e){if(e.message.includes('HTTP 404'))return {selected:false,at:Date.now()};throw e;}
+  let info;try{info=await request('objects/info',{format:'json'});}catch(e){if(e.status===404)return {selected:false,at:Date.now()};throw e;}
   const html=await request('objects/info',{format:'html'}),s=await request('main/status');
   return {selected:true,name:info['localized-name']||info.name||'Selected object',info,html,context:{utc:s.time.utc,location:s.location.name},at:Date.now(),source:'Stellarium 26.3 native mission object information'};
  }
  async function setProperties(values){for(const [id,value]of Object.entries(values))await request('stelproperty/set',{id,value},true);const read=await request('stelproperty/list');if(Object.entries(values).some(([id,value])=>typeof value==='number'?!Number.isFinite(read[id]?.value)||Math.abs(read[id].value-value)>.0001:read[id]?.value!==value))throw Error('Mission presentation settings did not match readback.');}
- const io={stop,
+ const io={stop,inPlace:Boolean(inPlace),
   async rate(timerate){await request('main/time',{timerate},true);if(Math.abs((await request('main/status')).time.timerate-timerate)>1e-8)throw Error('Native mission clock rate did not match.');},
   async jde(){const s=await request('main/status');return s.time.jday+s.time.deltaT;},
   async epoch(jde){let s=await request('main/status');for(let i=0;i<3;i++){await request('main/time',{time:jde-s.time.deltaT,timerate:0},true);await delay(65,undefined,{signal});s=await request('main/status');}if(Math.abs(s.time.jday+s.time.deltaT-jde)>1e-8)throw Error('Native mission clock readback did not match.');},
-  async resize(value){await request('main/window',{w:value.width,h:value.height},true);await delay(100,undefined,{signal});},
+  async resize(value){if(inPlace)throw Error('In-place Mars keeps the native window size.');await request('main/window',{w:value.width,h:value.height},true);await delay(100,undefined,{signal});},
   async camera(body){
    const pose=validateMarsCamera(body),duration=body.animate===false?0:.55,name=marsCameraName(pose.azimuth,pose.elevation);viewCache=null;
    await code('core.setMountMode("equatorial");core.selectObjectByName("Sun",false);StelMovementMgr.setFlagTracking(true);core.setObserverLocation(0,90,0,'+duration+',"Mars mission overview","'+name+'");core.moveToObject("Sun",'+duration+');StelMovementMgr.zoomTo('+pose.fov+','+duration+');');
@@ -215,15 +217,17 @@ async function launchNativeMission(route,size,signal){
    const names={Earth:'Earth',overview:'Earth',reframe:'Sun','mars-center':'Mars',Mars:'Mars'};
    if(!Object.hasOwn(names,target)||!Number.isFinite(seconds)||seconds<0||seconds>20)throw Error('Invalid cinematic camera stage.');
    await zoom.stop();zoom.check();const name=names[target],fov=['overview','reframe'].includes(target)?5:target==='mars-center'?(await request('stelproperty/list'))['StelMovementMgr.currentFov'].value:marsPlanetFraming(await request('objects/info',{name,format:'json'}));viewCache=null;
-   const zoomOnly=target==='overview'||target==='Mars',startFov=(await request('stelproperty/list'))['StelMovementMgr.currentFov'].value;
+   const settledFov=inPlace?Math.max(.00139,fov):fov;
+   const zoomOnly=target==='overview'||target==='Mars',animateZoom=zoomOnly&&seconds>0;
+   const startFov=animateZoom?(await request('stelproperty/list'))['StelMovementMgr.currentFov'].value:settledFov;
    if(zoomOnly&&(await request('objects/info',{format:'json'})).name!==name)throw Error('Native cinematic tracking target changed.');
-   await code('SolarSystem.setFlagOrbits(true);SolarSystem.setFlagLabels(true);'+(zoomOnly?'if(!StelMovementMgr.getFlagTracking())StelMovementMgr.setFlagTracking(true);':'core.selectObjectByName("'+name+'",false);StelMovementMgr.setFlagTracking(true);core.moveToObject("'+name+'",'+seconds+');')+'StelMovementMgr.zoomTo('+(zoomOnly&&seconds>0?startFov:fov)+','+(zoomOnly?0:seconds)+');');
-   if(zoomOnly&&seconds>0)await zoom.start(startFov,fov,seconds);
-   cinematicTarget={stage:target,name,fov};if(seconds===0)await delay(150,undefined,{signal});
+   await code('SolarSystem.setFlagOrbits(true);SolarSystem.setFlagLabels(true);'+(zoomOnly?'if(!StelMovementMgr.getFlagTracking())StelMovementMgr.setFlagTracking(true);':'core.selectObjectByName("'+name+'",false);StelMovementMgr.setFlagTracking(true);core.moveToObject("'+name+'",'+seconds+');')+'StelMovementMgr.zoomTo('+startFov+','+(zoomOnly?0:seconds)+');');
+   if(animateZoom)await zoom.start(startFov,settledFov,seconds);
+   cinematicTarget={stage:target,name,fov:settledFov};if(seconds===0)await delay(150,undefined,{signal});
    // Let the native surface texture load before the web stream is revealed;
    // otherwise its first frame can still contain the previous overview.
-   if(target==='Earth'&&!earthReady){await delay(1500,undefined,{signal});await io.capture();earthReady=true;}
-   return {fov};
+   if(target==='Earth'&&!earthReady){await delay(1500,undefined,{signal});if(!inPlace)await io.capture();earthReady=true;}
+   return {fov:settledFov};
   },
   async finishCinematic(target){
    zoom.check();
@@ -252,6 +256,7 @@ async function launchNativeMission(route,size,signal){
    return {target,fov:s.view.fov,objectInfo};
   },
   async pick(point,animate){
+   if(inPlace)throw Error('Use the native window rather than preview picking.');
    await nativePick(point,{identity:{pid:child.pid,startedAt}});await delay(80,undefined,{signal});const objectInfo=await selected();
    if(MARS_INSPECTION_TARGETS.includes(objectInfo.info?.name))return io.inspect({target:objectInfo.info.name,animate});
    return {objectInfo};
@@ -260,9 +265,14 @@ async function launchNativeMission(route,size,signal){
    if(!starBaseline){const p=await request('stelproperty/list');starBaseline=Object.fromEntries(Object.keys(ENHANCED_STARS).map(id=>{if(!p[id]?.isWritable)throw Error('Native star presentation control unavailable.');return [id,p[id].value];}));}
    await setProperties(enhanced?ENHANCED_STARS:starBaseline);
   },
-  capture:createFrameCapture({path:new URL('frames/mars-live.jpg',profile),capture:()=>code('core.screenshot("mars-live",false,"",true,"jpg");'),timeout:3000})
+  capture:inPlace?()=>{throw Error('In-place Mars has no preview frame stream.');}:createFrameCapture({path:new URL('frames/mars-live.jpg',profile),capture:()=>code('core.screenshot("mars-live",false,"",true,"jpg");'),timeout:3000})
  };
  try{
+ if(inPlace){
+  if(![8095,8295].includes(inPlace.port))throw Error('Invalid native sky port.');
+  catalogLease=await attachMarsCatalog({...inPlace,route,request:(path,params,post)=>request(path,params,post,true)});
+  signal.throwIfAborted();
+ }else{
   // Refuse any existing listener, including a retained developer proof. Never
   // adopt or terminate a renderer this session did not launch.
   const occupied=await nativePortOccupied(marsPort);
@@ -285,13 +295,14 @@ async function launchNativeMission(route,size,signal){
   const abort=()=>{void stop();};signal.addEventListener('abort',abort,{once:true});child.once('exit',()=>signal.removeEventListener('abort',abort));
   let ready=false;for(let i=0;i<100;i++){await delay(250,undefined,{signal});if(launchError)throw launchError;if(child.exitCode!==null)throw Error('Native mission renderer exited during startup.');try{await request('main/status');ready=true;break;}catch{signal.throwIfAborted();}}if(!ready)throw Error('Native mission renderer did not become ready.');
   await io.resize(size);
+ }
   await setProperties(MISSION_ENVIRONMENT);
-  await code('core.setGuiVisible(false);core.setTimeRate(0);core.setMountMode("equatorial");core.setMinFps(30);core.setMaxFps(60);core.setObserverLocation(0,90,0,0,"Mars mission overview","'+marsCameraName(0,1)+'");SolarSystem.setFlagLightTravelTime(false);');
+  await code((inPlace?'':'core.setGuiVisible(false);core.setMinFps(30);core.setMaxFps(60);')+'core.setTimeRate(0);core.setMountMode("equatorial");core.setObserverLocation(0,90,0,0,"Mars mission overview","'+marsCameraName(0,1)+'");SolarSystem.setFlagLightTravelTime(false);');
   for(const id of ['StelCore.flagUseAberration','StelCore.flagUseNutation'])await request('stelproperty/set',{id,value:false},true);
   await delay(400,undefined,{signal});await io.epoch(route.path[0].jd);await request('main/focus',{target:'Sun',mode:'center'},true);await delay(1500,undefined,{signal});
   await code('core.selectObjectByName("Sun",false);StelMovementMgr.setFlagTracking(true);StelMovementMgr.zoomTo(5,1.5);SolarSystem.setFlagOrbits(true);SolarSystem.setFlagPlanetsOrbits(true);SolarSystem.setFlagPlanetsOrbitsOnly(false);SolarSystem.setFlagPermanentOrbits(true);SolarSystem.setFlagLabels(true);SolarSystem.setLabelsAmount(8);');
   await delay(1700,undefined,{signal});
-  await code('StelMovementMgr.setFlagTracking(false);core.selectObjectByName("'+MARS_SPACECRAFT+'",false);SolarSystem.setFlagIsolatedOrbits(false);SolarSystem.setFlagIsolatedTrails(true);SolarSystem.setNumberIsolatedTrails(1);SolarSystem.setFlagTrails(false);'+MISSION_LABEL);
+  await code('StelMovementMgr.setFlagTracking(false);core.selectObjectByName("'+MARS_SPACECRAFT+'",false);SolarSystem.setFlagIsolatedOrbits(false);SolarSystem.setFlagIsolatedTrails(true);SolarSystem.setNumberIsolatedTrails(1);SolarSystem.setFlagTrails(false);'+(inPlace?'':MISSION_LABEL));
   const s=await request('main/status'),p=await request('stelproperty/list'),ship=await request('objects/info',{name:MARS_SPACECRAFT,format:'json'});
   if(s.location.planet!==marsCameraName(0,1)||Math.abs(s.view.fov-5)>.01||ship['object-type']!=='artificial'||['SolarSystem.flagLightTravelTime','StelCore.flagUseAberration','StelCore.flagUseNutation'].some(k=>p[k]?.value!==false))throw Error('Native mission scene did not pass readback.');
   await code(MISSION_PATH_STYLE);
@@ -299,30 +310,31 @@ async function launchNativeMission(route,size,signal){
   const rgb=typeof cyan==='string'?JSON.parse(cyan):cyan;
   if(colors['SolarSystem.orbitColorStyle']?.value!=='groups'||!Array.isArray(rgb)||rgb.length!==3||rgb.some((n,i)=>!Number.isFinite(n)||Math.abs(n-[.12,.5,.6][i])>.0001))throw Error('Native spacecraft path color did not match readback.');
   await io.stars(false);
-  await io.capture();return io;
- }catch(e){await stop();throw e;}
+  if(!inPlace)await io.capture();return io;
+ }catch(e){try{await stop();}catch(cleanup){throw new AggregateError([e,cleanup],'Mars startup and cleanup failed.');}throw e;}
 }
 
 // One server-held route/session. A short lease handles vanished tabs, while
 // client close/abort, Reset, navigation and server shutdown clean up eagerly.
 export function createNativeMarsService({launch=launchNativeMission,leaseMs=45000}={}){
- let active=null,closing=null;
+ let active=null,closing=null,closingInPlace=false;
  const matches=owner=>active&&active.owner.missionId===owner.missionId&&active.owner.requestId===owner.requestId;
  const requireOwner=owner=>{validateMarsNativeOwner(owner);if(!matches(owner))throw Error('This native mission is no longer active.');active.touched=Date.now();return active;};
- async function close(owner){if(owner&&!matches(owner))return {closed:true};if(closing)return closing;const old=active;if(!old)return {closed:true};active=null;old.controller.abort();closing=(async()=>{await old.player?.stop();await old.pending?.catch(()=>{});return {closed:true};})();try{return await closing;}finally{closing=null;}}
- const lease=setInterval(()=>{if(active&&Date.now()-active.touched>leaseMs)void close().catch(()=>{});},Math.min(10000,leaseMs));lease.unref?.();
+ async function close(owner){if(owner&&!matches(owner))return {closed:true};if(closing)return closing;const old=active;if(!old)return {closed:true};active=null;closingInPlace=old.inPlace;old.controller.abort();closing=(async()=>{await old.player?.stop();await old.pending?.catch(()=>{});return {closed:true};})();try{return await closing;}finally{closing=null;closingInPlace=false;}}
+ const lease=setInterval(()=>{if(active&&Date.now()-active.touched>leaseMs&&!(active.inPlace&&active.player?.snapshot().cinematic.phase==='arrival'))void close().catch(()=>{});},Math.min(10000,leaseMs));lease.unref?.();
  return {
-  async open(body,route,signal){
-   const owner=validateMarsNativeOwner(body),size=validateViewportSize({width:body.width,height:body.height});
+  async open(body,route,signal,inPlace=null){
+   const owner=validateMarsNativeOwner(body),size=inPlace?null:validateViewportSize({width:body.width,height:body.height});
    if(active||closing)throw Error('A native mission is already open, starting or closing. Wait for it to close before opening another.');
-   const state={owner,controller:new AbortController(),player:null,touched:Date.now()};active=state;
+   const state={owner,controller:new AbortController(),player:null,touched:Date.now(),inPlace:Boolean(inPlace)};active=state;
    const abort=()=>state.controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
-   state.pending=(async()=>{const io=await launch(route,size,state.controller.signal);if(active!==state||state.controller.signal.aborted){await io.stop();throw Error('Native mission opening was cancelled.');}state.player=createNativeMarsPlayer(io,route);return {...owner,...state.player.snapshot()};})();
+   state.pending=(async()=>{const io=await launch(route,size,state.controller.signal,inPlace);if(active!==state||state.controller.signal.aborted){await io.stop();throw Error('Native mission opening was cancelled.');}state.player=createNativeMarsPlayer(io,route);return {...owner,...state.player.snapshot(),...(inPlace?{presentation:'in-place'}:{})};})();
    try{return await state.pending;}catch(e){if(active===state)active=null;throw e;}finally{signal?.removeEventListener('abort',abort);}
   },
   status(owner){const state=requireOwner(owner);if(!state.player)throw Error('Native mission is still opening.');return {...state.owner,...state.player.snapshot()};},
   async control(body){validateMarsNativeControl(body);if(body.action==='close')return close(body);const state=requireOwner(body);if(!state.player)throw Error('Native mission is still opening.');return {...state.owner,...await state.player.command(body)};},
   capture(owner){const state=requireOwner(owner);if(!state.player)throw Error('Native mission is still opening.');return state.player.capture();},
+  inPlaceActive:()=>Boolean(active?.inPlace||closingInPlace),
   close,
   async dispose(){clearInterval(lease);await close();}
  };

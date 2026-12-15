@@ -28,3 +28,4 @@ Desktop.ini
 
 # Temporary browser profiles from handoff checks; keep evidence reports
 /evaluations/**/edge-*/
+/.gravity-test-*/
